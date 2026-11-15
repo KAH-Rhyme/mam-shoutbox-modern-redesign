@@ -1,6 +1,6 @@
 # 💬 MaM Shoutbox Modern Redesign
 
-![Version](https://img.shields.io/badge/version-1.7.0-4475e9) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)
+![Version](https://img.shields.io/badge/version-1.8.0-4475e9) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)
 
 A clean, modern dark chat view for the MaM shoutbox.
 
@@ -26,7 +26,7 @@ Works on current Chrome, Edge, Firefox and Safari. Mobile view has been tested o
 
 ## ✨ Features
 
-- **Modern layout:** time, name and message sit in tidy columns. The @ / quote / ✉ buttons stay hidden until you hover over a shout, and they never cover the text. ✉ sends the member a PM (in a new tab). On your own shouts they're quote / ✎, and ✎ edits the shout for as long as MaM lets you. Prefer MaM's ⋮ menu? Switch it back on in Settings (staff always have it).
+- **Modern layout:** time, name and message sit in tidy columns, and the name column widens to fit the longest name. The @ / quote / ✉ buttons stay hidden until you hover over a shout, and they never cover the text. ✉ sends the member a PM (in a new tab). On your own shouts they're quote / ✎, and ✎ edits the shout for as long as MaM lets you. Prefer MaM's ⋮ menu? Switch it back on in Settings (staff always have it).
 - **Edited shouts** are marked "(edited)". Hover over it to see when (tap it on a phone).
 - **Clickable replies:** quotes are shown as a reply line above the shout. Click it to jump to the original shout, which briefly lights up.
 - **Highlights:** shouts that mention your username (or any words you choose) get a red tint, including replies to you.
@@ -40,6 +40,7 @@ Works on current Chrome, Edge, Firefox and Safari. Mobile view has been tested o
   - Your own name is shown at the start of the message box, in your class colour.
 - **Easier reading:**
   - Optional shading on every other shout (adjustable strength) and an outline on the shout under the mouse.
+  - A green bar down the left edge of your own shouts, so they're easy to find.
   - Dates shown as "Today" / "Yesterday", and times without seconds (the full time is in the tooltip).
   - On desktop, the shoutbox grows to fit your browser window, or to a height you choose.
 - **Keeps your place:** *Load Older* no longer throws you to the top. You stay on the shout you were reading, with a line marking where the older shouts begin. Leaving full screen puts you back where you were on the page. Whenever the newest shout is out of sight, because you've scrolled the shoutbox or the page, a **Latest** button in the corner nearest it brings it back into view, along with the message box. When you reach a shout's buttons (or tap a shout on a phone), the list holds still for a few seconds, so a new shout can't move it out from under you.
@@ -58,9 +59,9 @@ Click **⚙ Settings** at the right of the shoutbox tab bar. Settings are saved 
 
 | Section | Options |
 | --- | --- |
-| **Shouts** | Shoutbox height: fit to window, MaM default, or custom (desktop only), shade every other shout (a slider from Off to 6%), outline the shout under the mouse, divider after Load Older, MaM's ⋮ menu in place of the ✉ / ✎ buttons (staff always have it). |
-| **Names & Times** | Country flags (also needs flags on in your MaM preferences), rank & donor icons, fix hard-to-read name colours, coloured name backgrounds, name column width, hide seconds, "Today" / "Yesterday" dates. |
-| **Message Box** | Your name in the box, the buttons in the box (Aa, Smilies, Emoji: switch each on or off; Smilies replaces the Smilies tab), formatting preview. |
+| **Shouts** | Shoutbox height: fit to window, MaM default, or custom (desktop only), shade every other shout (a slider from Off to 6%), outline the shout under the mouse, mark your own shouts, divider after Load Older, MaM's ⋮ menu in place of the ✉ / ✎ buttons (staff always have it). |
+| **Names & Times** | Country flags (also needs flags on in your MaM preferences), rank & donor icons, fix hard-to-read name colours, coloured name backgrounds, name column width (fits the longest name, or set your own), hide seconds, "Today" / "Yesterday" dates. |
+| **Message Box** | Your name in the box (Auto hides it in mobile view), the buttons in the box (Aa, Smilies, Emoji: switch each on or off; Smilies replaces the Smilies tab), formatting preview. |
 | **Full Screen** | Esc leaves full screen, Mobile view (on touch screens / always / never). |
 | **Highlights** | Words that highlight a shout. Your username is added for you, and you can remove it. |
 

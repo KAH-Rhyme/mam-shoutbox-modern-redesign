@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaM Shoutbox Modern Redesign
 // @namespace    https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
-// @version      1.7.0
+// @version      1.8.0
 // @description  Restyles the MyAnonamouse shoutbox as a clean, modern dark chat view.
 // @author       KAH-Rhyme
 // @license      MIT
@@ -59,14 +59,19 @@
     zebraStrength: 3,
     /** Draw a thin outline around the shout under the mouse. */
     hoverOutline: true,
+    /** A green bar down the left edge of your own shouts. */
+    markOwnShouts: true,
     /**
      * Keep MaM's ⋮ menu on each shout. Off: the shout's buttons are @ / ↩ / ✉
      * (send a PM), or ↩ / ✎ on your own shouts. Always on for staff, whose
      * extra tools are only in that menu.
      */
     shoutMenu: false,
-    /** Show your own username at the start of the message box. */
-    showInputNick: true,
+    /**
+     * Your own username at the start of the message box: 'auto' = shown except
+     * in mobile view (where the box is short of room), 'always', or 'never'.
+     */
+    showInputNick: 'auto',
     /** Show the emoji button between the message box and Shout. */
     emojiPicker: true,
     /** Skin tone for emoji that have one: 0 = default (yellow), 1–5 = light to dark. */
@@ -87,6 +92,8 @@
      * devices only, 'always', or 'never'.
      */
     mobileView: 'auto',
+    /** Size the name column to the longest name loaded (nickColumnWidth is used when off). */
+    nickAutoFit: true,
     /** Width of the right-aligned name column, in px. */
     nickColumnWidth: 130,
     /**
@@ -107,6 +114,7 @@
   const ZEBRA_MAX = HOVER_SHADE - 1;
 
   const MOBILE_VIEW_CHOICES = ['auto', 'always', 'never'];
+  const INPUT_NICK_CHOICES = ['auto', 'always', 'never'];
 
   // Name column slider range, px.
   const NICK_WIDTH_MIN = 80;
@@ -147,6 +155,10 @@
       out.listHeight = saved.fillHeight ? 'window' : 'mam';
     }
     if (!LIST_HEIGHT_CHOICES.includes(out.listHeight)) out.listHeight = DEFAULTS.listHeight;
+    // Before 1.8.0 this was a checkbox. Ticked was the default, so it becomes
+    // Auto: unchanged on desktop, hidden in mobile view.
+    if (typeof saved.showInputNick === 'boolean') out.showInputNick = saved.showInputNick ? 'auto' : 'never';
+    if (!INPUT_NICK_CHOICES.includes(out.showInputNick)) out.showInputNick = DEFAULTS.showInputNick;
     out.customHeight = Number.isFinite(out.customHeight)
       ? clamp(Math.round(out.customHeight), CUSTOM_HEIGHT_MIN, CUSTOM_HEIGHT_MAX)
       : DEFAULTS.customHeight;
@@ -199,6 +211,7 @@
   --sb-accent-hover: hsl(222 100% 68%);
   --sb-border: hsl(240 5% 26%);
   --sb-danger: #e5484d; /* invalid input, counter at the limit */
+  --sb-own: #30a46c; /* the bar on your own shouts: no MaM class or tag colour is green */
   /* "Twemoji Mozilla" is only for emoji the fonts before it don't have: so
      Firefox on Windows shows flags in shouts, not letter pairs. */
   --sb-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Twemoji Mozilla", sans-serif;
@@ -384,9 +397,15 @@
   line-height: 1.3;
 }
 #shoutbox.mamsb .mamsb-settings-range { white-space: nowrap; }
-/* A long label: the slider moves under it when the column is too narrow for both */
-#shoutbox.mamsb .mamsb-settings-shading { flex-wrap: wrap; row-gap: 2px; }
-#shoutbox.mamsb .mamsb-settings-shading input { flex: 1 1 110px; }
+/* A slider locked by the option above it (Name column under Fit to longest name) */
+#shoutbox.mamsb .mamsb-settings-panel .mamsb-settings-range:has(input:disabled) { opacity: 0.5; cursor: default; }
+#shoutbox.mamsb .mamsb-settings-panel .mamsb-settings-range:has(input:disabled):hover { background: none; }
+/* A long label: its slider or dropdown moves under it when the column is too
+   narrow for both */
+#shoutbox.mamsb .mamsb-settings-wrap { flex-wrap: wrap; row-gap: 4px; }
+#shoutbox.mamsb .mamsb-settings-wrap > span { white-space: nowrap; }
+#shoutbox.mamsb .mamsb-settings-wrap input[type="range"] { flex: 1 1 110px; }
+#shoutbox.mamsb .mamsb-settings-wrap select { max-width: 100%; }
 /* The message box's buttons, one chip each, lit while on */
 #shoutbox.mamsb .mamsb-settings-chips {
   display: flex;
@@ -617,6 +636,12 @@
 /* Optional hover outline. An inset shadow rather than a border, so nothing shifts. */
 #shoutbox.mamsb.mamsb-hover-outline:where(:not(.mamsb-mobile)) .mamsb-msg:hover {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+/* Your own shouts: a bar down the left edge. Also an inset shadow, so it's
+   combined with the hover outline rather than replaced by it. */
+#shoutbox.mamsb.mamsb-mark-own .mamsb-msg.mamsb-own { box-shadow: inset 3px 0 0 var(--sb-own); }
+#shoutbox.mamsb.mamsb-mark-own.mamsb-hover-outline:where(:not(.mamsb-mobile)) .mamsb-msg.mamsb-own:hover {
+  box-shadow: inset 3px 0 0 var(--sb-own), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 #shoutbox.mamsb .mamsb-msg.mamsb-mention { background: rgba(233, 69, 96, 0.1) !important; }
 /* Flash on the shout a reply jumped to. Done with an inset shadow because the
@@ -1841,12 +1866,13 @@
 html.mamsb-mobile-open,
 html.mamsb-mobile-open body { overflow: hidden !important; }
 
-/* Firefox for Android enlarges text on pages it thinks weren't made for
-   phones ("font inflation"), and MaM's page loaded as one. Our sizes are
-   already phone-sized, so switch that off. */
+/* Phone browsers enlarge text on pages they think weren't made for phones
+   (Chrome's "text boosting", Firefox's "font inflation"), and MaM's page is
+   one. Left on, long shouts come out bigger than short ones in the normal
+   layout, and mobile view's sizes are already phone-sized. */
 html.mamsb-mobile-open,
 html.mamsb-mobile-open body,
-#shoutbox.mamsb.mamsb-mobile {
+#shoutbox.mamsb {
   -moz-text-size-adjust: none !important;
   -webkit-text-size-adjust: none !important;
   text-size-adjust: none !important;
@@ -1891,7 +1917,12 @@ html.mamsb-mobile-open body,
   width: auto !important;
   margin: 0 !important;
   border-radius: 0 !important;
-  box-shadow: none !important;
+}
+/* Not while a shout flashes after a reply jump: an !important shadow would
+   hide the flash, which is an animated shadow. */
+#shoutbox#shoutbox.mamsb.mamsb-mobile .mamsb-msg:not(.mamsb-jumped) { box-shadow: none !important; }
+#shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-mark-own .mamsb-msg.mamsb-own:not(.mamsb-jumped) {
+  box-shadow: inset 3px 0 0 var(--sb-own) !important;
 }
 #shoutbox#shoutbox.mamsb.mamsb-mobile .mamsb-msg img {
   min-width: 0 !important;
@@ -3305,6 +3336,13 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     target.classList.add('mamsb-jumped');
   }
 
+  /** Take the flash class off once it's done, so mobile view's pins apply to the shout again. */
+  function setUpJumpFlash(root) {
+    root.addEventListener('animationend', (event) => {
+      if (event.animationName === 'mamsb-jump') event.target.classList.remove('mamsb-jumped');
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Maximise ("view fullscreen"): keep your place on the page
   // ---------------------------------------------------------------------------
@@ -3387,6 +3425,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     switchViewportToDevice();
     document.documentElement.classList.add('mamsb-mobile-open');
     root.classList.add('mamsb-mobile');
+    applyInputNick(root);
     // Follow the visible area: it shrinks when the on-screen keyboard opens.
     visibleAreaListener = () => {
       fitToVisibleArea(root);
@@ -3409,6 +3448,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     visibleAreaListener = null;
     zoomPill.hide(root);
     root.classList.remove('mamsb-mobile');
+    applyInputNick(root);
+    nickFit.measureAll(root); // names weren't measured while they had mobile view's layout
     root.querySelectorAll('.mamsb-tapped').forEach((shout) => shout.classList.remove('mamsb-tapped'));
     document.documentElement.classList.remove('mamsb-mobile-open');
     restoreViewport();
@@ -4058,6 +4099,14 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // ---------------------------------------------------------------------------
   // Applying settings
   // ---------------------------------------------------------------------------
+  /** Your name in the message box: Always, Never, or Auto (all but mobile view, where room is short). */
+  function applyInputNick(root) {
+    const show = settings.showInputNick === 'always' || (settings.showInputNick === 'auto' && !mobileViewActive);
+    if (show === root.classList.contains('mamsb-input-nick-on')) return;
+    root.classList.toggle('mamsb-input-nick-on', show);
+    composer.schedule(); // the box's width changed: re-check the preview and counter
+  }
+
   /** Settings that only need classes / CSS variables on #shoutbox. Cheap. */
   function applyLayout(root) {
     root.classList.toggle('mamsb-oldest-first', !newestFirst());
@@ -4065,7 +4114,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     root.classList.toggle('mamsb-hide-icons', !settings.showUserIcons);
     root.classList.toggle('mamsb-zebra', settings.zebraRows);
     root.classList.toggle('mamsb-hover-outline', settings.hoverOutline);
-    root.classList.toggle('mamsb-input-nick-on', settings.showInputNick);
+    root.classList.toggle('mamsb-mark-own', settings.markOwnShouts);
     root.classList.toggle('mamsb-load-divider-on', settings.loadDivider);
     applyMenuMode(root);
     root.classList.toggle('mamsb-emoji-on', settings.emojiPicker);
@@ -4086,12 +4135,13 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     root.classList.toggle('mamsb-fold', boxButtons >= 2);
     root.style.setProperty('--sb-zebra', String(settings.zebraStrength / 100));
     root.style.setProperty('--sb-hover', String(HOVER_SHADE / 100));
-    root.style.setProperty('--sb-nick-w', `${settings.nickColumnWidth}px`);
+    root.style.setProperty('--sb-nick-w', `${nickFit.columnWidth()}px`);
     root.style.setProperty('--sb-time-w', settings.shortTimestamps ? '38px' : '56px');
     root.classList.toggle('mamsb-touch', usesMobileView());
     root.classList.toggle('mamsb-coarse', coarsePointer.matches); // touch screen, whatever the Mobile view setting
     fitHeight(root);
     updateMobileView(root);
+    applyInputNick(root);
     if (!(mobileViewActive && boxButtons >= 2)) composer.closeMenu();
     composer.update();
   }
@@ -4102,10 +4152,13 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     shortTimestamps: ['times'],
     friendlyDates: ['dates'],
     fixNickContrast: ['colours'],
-    nickBackgrounds: ['colours'],
+    nickBackgrounds: ['colours', 'nickFit'],
+    showFlags: ['nickFit'],
+    showUserIcons: ['nickFit'],
+    nickAutoFit: ['nickFit'],
     highlightWords: ['mentions'],
   };
-  const ALL_EFFECTS = ['times', 'dates', 'colours', 'mentions'];
+  const ALL_EFFECTS = ['times', 'dates', 'colours', 'mentions', 'nickFit'];
 
   function applySettings(root, effects = ALL_EFFECTS) {
     applyLayout(root);
@@ -4122,6 +4175,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     }
     if (effects.includes('dates')) applyAllDates(root);
     if (effects.includes('colours')) colourInputNick(root);
+    if (effects.includes('nickFit')) nickFit.measureAll(root);
   }
 
   // ---------------------------------------------------------------------------
@@ -4162,11 +4216,12 @@ html.mamsb-mobile-open body > .ui-autocomplete {
               <input type="number" min="${CUSTOM_HEIGHT_MIN}" max="${CUSTOM_HEIGHT_MAX}" step="${CUSTOM_HEIGHT_STEP}"
                 data-key="customHeight" inputmode="numeric"><span>px</span>
             </label>
-            <label class="mamsb-settings-range mamsb-settings-shading" title="Gives every other shout a slightly lighter background, so rows are easier to follow. Always darker than the shout under the mouse.">Shade every other shout
+            <label class="mamsb-settings-range mamsb-settings-wrap" title="Gives every other shout a slightly lighter background, so rows are easier to follow. Always darker than the shout under the mouse.">Shade every other shout
               <input type="range" min="0" max="${ZEBRA_MAX}" step="${ZEBRA_MIN}" data-shading data-unit="%" data-off="Off"
                 aria-label="Shade every other shout"><output></output>
             </label>
             <label data-desktop-only title="Draws a thin border around the shout your mouse is over."><input type="checkbox" data-key="hoverOutline"> Outline shout under mouse</label>
+            <label title="Puts a green bar down the left edge of your own shouts, so they're easy to find."><input type="checkbox" data-key="markOwnShouts"> Mark your own shouts</label>
             <label title="After you click Load Older, a line (&quot;Earlier shouts loaded above&quot;) separates the older shouts it added from the ones you were reading."><input type="checkbox" data-key="loadDivider"> Divider after Load Older</label>
             <label data-not-staff title="Off: each shout has ✉ to send a PM instead, and your own shouts have ✎ while MaM still lets you edit them. Staff always have the menu."><input type="checkbox" data-key="shoutMenu">
               <span>MaM's ⋮ menu on shouts<small class="mamsb-settings-note">In place of the ✉ and ✎ buttons</small></span></label>
@@ -4178,7 +4233,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
             <label><input type="checkbox" data-key="showUserIcons"> Rank &amp; donor icons</label>
             <label title="Lightens (or darkens) a name colour only as much as needed to read it. Colours that already read well are left alone."><input type="checkbox" data-key="fixNickContrast"> Fix hard-to-read colours</label>
             <label title="Some names, e.g. staff, have a coloured background. When off, that colour is used for the name text instead."><input type="checkbox" data-key="nickBackgrounds"> Coloured name backgrounds</label>
-            <label class="mamsb-settings-range" data-desktop-only title="Names too long for the column fade out. Hover over a name to see it in full.">Name column
+            <label data-desktop-only title="The name column widens to fit the longest name loaded. It only grows while the page is open, so shouts don't shift back and forth."><input type="checkbox" data-key="nickAutoFit"> Fit to longest name</label>
+            <label class="mamsb-settings-range" data-desktop-only title="Names too long for the column fade out. Hover over a name to see it in full. Untick Fit to longest name to use this.">Name column
               <input type="range" min="${NICK_WIDTH_MIN}" max="${NICK_WIDTH_MAX}" step="5" data-key="nickColumnWidth" data-unit="px"><output></output>
             </label>
             <label title="Times show as 11:06. The full time, with seconds, still shows when you hover over it."><input type="checkbox" data-key="shortTimestamps"> Hide seconds (11:06)</label>
@@ -4186,7 +4242,14 @@ html.mamsb-mobile-open body > .ui-autocomplete {
           </section>
           <section>
             <h4 class="mamsb-settings-heading">Message box</h4>
-            <label title="Shows who you're shouting as, at the start of the message box."><input type="checkbox" data-key="showInputNick"> Your name in the box</label>
+            <label class="mamsb-settings-wrap" title="Shows who you're shouting as, at the start of the message box. Auto shows it in the normal layout and hides it in mobile view, where space is tight.">
+              <span>Your name in the box</span>
+              <select data-key="showInputNick">
+                <option value="auto">Auto (Hidden in Mobile View)</option>
+                <option value="always">Always</option>
+                <option value="never">Never</option>
+              </select>
+            </label>
             <div class="mamsb-settings-chips" role="group" aria-label="Buttons in the message box">
               <span>Buttons</span>
               <button type="button" data-toggle="formatButton" aria-pressed="false" aria-label="Formatting button (Aa)"
@@ -4238,6 +4301,19 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       output.textContent = off ? slider.dataset.off : `${slider.value}${slider.dataset.unit || ''}`;
     };
 
+    // Fit to longest name locks the Name column slider, which then shows the fitted width.
+    const nickSlider = panel.querySelector('input[data-key="nickColumnWidth"]');
+    const showNickWidth = () => {
+      const width = nickFit.columnWidth();
+      nickSlider.disabled = settings.nickAutoFit;
+      nickSlider.value = width;
+      if (settings.nickAutoFit) nickSlider.parentElement.querySelector('output').textContent = `Auto · ${width}px`;
+      else showSliderValue(nickSlider);
+    };
+    nickFit.onGrow = () => {
+      if (!panel.hidden) showNickWidth();
+    };
+
     /** The message box's buttons: chips lit while on. */
     const showChips = () => {
       for (const chip of panel.querySelectorAll('[data-toggle]')) {
@@ -4282,6 +4358,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       }
       shading.value = settings.zebraRows ? settings.zebraStrength : 0;
       showSliderValue(shading);
+      showNickWidth();
       showChips();
       showDependentOptions();
     };
@@ -4364,6 +4441,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         showDependentOptions();
         saveSettings();
         applySettings(root, SETTING_EFFECTS[key] || []);
+        if (key === 'nickAutoFit') showNickWidth();
       } else if (control.type === 'range') {
         settings[key] = Number(control.value);
         showSliderValue(control);
@@ -4427,6 +4505,68 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // ---------------------------------------------------------------------------
   // Watching for new / changed shouts
   // ---------------------------------------------------------------------------
+  /**
+   * Fit to longest name: the name column is as wide as the widest name loaded.
+   * It only grows while the page is open (shrinking would shift every shout
+   * whenever a long name scrolled away), and starts afresh on the next visit.
+   */
+  const nickFit = {
+    widest: 0, // px: the widest name cell measured this visit
+    missed: false, // a name couldn't be measured because the list wasn't drawn
+    range: document.createRange(),
+    onGrow: null, // set by Settings, to update the Name column slider
+
+    /** The name column's width: fitted, or the slider's. */
+    columnWidth() {
+      return settings.nickAutoFit ? Math.max(NICK_WIDTH_MIN, this.widest) : settings.nickColumnWidth;
+    },
+
+    /** Measure these shouts' names, and widen the column if one needs more room. */
+    measure(root, shouts) {
+      // Mobile view puts names on a line of their own, at another size.
+      if (!settings.nickAutoFit || mobileViewActive) return;
+      let widest = this.widest;
+      let padding = null;
+      for (const shout of shouts) {
+        const nick = shout.querySelector(':scope > .mamsb-nick');
+        if (!nick) continue;
+        if (!nick.getClientRects().length) {
+          this.missed = true; // not drawn: the list is hidden (see setUp)
+          continue;
+        }
+        // The cell is only as wide as the column; the name inside can be wider.
+        this.range.selectNodeContents(nick);
+        const width = this.range.getBoundingClientRect().width;
+        padding ??= Number.parseFloat(getComputedStyle(nick).paddingRight) || 0; // room for the fade
+        widest = Math.max(widest, Math.ceil(width + padding));
+      }
+      if (widest === this.widest) return;
+      this.widest = widest;
+      root.style.setProperty('--sb-nick-w', `${this.columnWidth()}px`);
+      this.onGrow?.();
+    },
+
+    measureAll(root) {
+      this.missed = false;
+      this.measure(root, root.querySelectorAll('#sbf .mamsb-msg'));
+    },
+
+    /** Measure now, and again when something changes how wide names are. */
+    setUp(root) {
+      this.measureAll(root); // before the first paint, so the column doesn't jump
+      // Web fonts arriving later.
+      document.fonts?.ready.then(() => this.measureAll(root));
+      document.fonts?.addEventListener('loadingdone', () => this.measureAll(root));
+      // The list coming into view, if it was hidden when names were measured.
+      const list = root.querySelector('#sbf');
+      if (list) {
+        new ResizeObserver(() => {
+          if (this.missed) this.measureAll(root);
+        }).observe(list);
+      }
+    },
+  };
+
   function processAll(root) {
     root.querySelectorAll(SHOUT_SELECTOR).forEach(processShout);
     applyMenuMode(root); // a shout you can delete means you're staff
@@ -4498,6 +4638,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       shouts.forEach(processShout);
       applyMenuMode(root);
       stripeShouts(root);
+      nickFit.measure(root, shouts);
       const clockChanged = learnFromLiveShouts(root, addedShouts);
       if (newDateBreak || clockChanged) applyAllDates(root);
     };
@@ -4679,6 +4820,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     if (input && !input.placeholder) input.placeholder = 'Message shoutbox';
 
     setUpReplies(root);
+    setUpJumpFlash(root);
     setUpShoutMenu(root);
     setUpShoutButtons(root);
     setUpLoadOlder(root);
@@ -4693,6 +4835,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     window.addEventListener('load', fitPageToScreen, { once: true }); // images can widen the page
 
     processAll(root);
+    nickFit.setUp(root);
     buildInputNick(root);
     // Keep "Today" / "Yesterday" right if the page stays open past midnight.
     setInterval(() => applyAllDates(root), DATE_REFRESH_MS);
