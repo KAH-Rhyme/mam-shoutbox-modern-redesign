@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaM Shoutbox Modern Redesign
 // @namespace    https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
-// @version      1.6.0
+// @version      1.7.0
 // @description  Restyles the MyAnonamouse shoutbox as a clean, modern dark chat view.
 // @author       KAH-Rhyme
 // @license      MIT
@@ -73,6 +73,13 @@
     emojiTone: 0,
     /** Show a SMILIES button (a searchable smilies picker) in place of MaM's Smilies tab. */
     smiliesButton: true,
+    /** Show the Aa button: bold, colours, sizes, links and more (MaM's BBCode tags). */
+    formatButton: true,
+    /**
+     * Show how the shout will look, just above the message box, when it has
+     * formatting or is too long to see in the box.
+     */
+    formatPreview: true,
     /** Pressing Esc shrinks a maximised (fullscreen) shoutbox back to normal. */
     escRestoresSize: true,
     /**
@@ -93,9 +100,10 @@
   const STORAGE_KEY = 'mamsb-settings';
 
   // Row shades (% white over the background): plain rows 0, alternate rows
-  // zebraStrength, hovered rows HOVER_SHADE. The slider stays 1% clear of both.
+  // zebraStrength, hovered rows HOVER_SHADE. The slider's lowest shade is 0.5%
+  // (below that is Off), and it stays 1% below the hover shade.
   const HOVER_SHADE = 7;
-  const ZEBRA_MIN = 1;
+  const ZEBRA_MIN = 0.5;
   const ZEBRA_MAX = HOVER_SHADE - 1;
 
   const MOBILE_VIEW_CHOICES = ['auto', 'always', 'never'];
@@ -190,6 +198,7 @@
   --sb-accent: hsl(222 79% 59%);
   --sb-accent-hover: hsl(222 100% 68%);
   --sb-border: hsl(240 5% 26%);
+  --sb-danger: #e5484d; /* invalid input, counter at the limit */
   /* "Twemoji Mozilla" is only for emoji the fonts before it don't have: so
      Firefox on Windows shows flags in shouts, not letter pairs. */
   --sb-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Twemoji Mozilla", sans-serif;
@@ -320,7 +329,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-/* Two columns of grouped options; they stack when the panel is narrow */
+/* Three columns of grouped options; they stack when the panel is narrow */
 #shoutbox.mamsb .mamsb-settings-cols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -328,17 +337,21 @@
 }
 #shoutbox.mamsb .mamsb-settings-cols > section { min-width: 0; padding-bottom: 4px; }
 #shoutbox.mamsb .mamsb-settings-cols > .mamsb-settings-wide { grid-column: 1 / -1; }
+/* Group headings: bright, bold, and ruled off from their options */
 #shoutbox.mamsb .mamsb-settings-heading {
-  margin: 0 !important;
-  padding: 8px 12px 4px;
-  color: var(--sb-text-secondary);
+  margin: 0 12px 4px !important;
+  padding: 10px 0 5px;
+  border-bottom: 1px solid var(--sb-border);
+  color: var(--sb-text);
   font-family: var(--sb-font);
-  font-size: 11px !important;
-  font-weight: 600;
+  font-size: 11.5px !important;
+  font-weight: 700;
   line-height: 1.4 !important;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
 }
+/* A second group in the same column (Full screen) */
+#shoutbox.mamsb .mamsb-settings-cols > section > .mamsb-settings-heading:not(:first-child) { margin-top: 10px !important; }
 #shoutbox.mamsb .mamsb-settings-panel label {
   display: flex;
   align-items: center;
@@ -371,6 +384,41 @@
   line-height: 1.3;
 }
 #shoutbox.mamsb .mamsb-settings-range { white-space: nowrap; }
+/* A long label: the slider moves under it when the column is too narrow for both */
+#shoutbox.mamsb .mamsb-settings-shading { flex-wrap: wrap; row-gap: 2px; }
+#shoutbox.mamsb .mamsb-settings-shading input { flex: 1 1 110px; }
+/* The message box's buttons, one chip each, lit while on */
+#shoutbox.mamsb .mamsb-settings-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+}
+#shoutbox.mamsb .mamsb-settings-chips > span { margin-right: 2px; }
+#shoutbox.mamsb .mamsb-settings-chips button {
+  margin: 0 !important;
+  padding: 3px 10px !important;
+  background: var(--sb-bg-primary) !important;
+  color: var(--sb-text-muted) !important;
+  border: 1px solid var(--sb-border) !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  font-family: var(--sb-font) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+#shoutbox.mamsb .mamsb-settings-chips button:hover { color: var(--sb-text) !important; border-color: var(--sb-text-muted) !important; }
+#shoutbox.mamsb .mamsb-settings-chips button[aria-pressed="true"] {
+  background: var(--sb-accent) !important;
+  color: #fff !important;
+  border-color: var(--sb-accent) !important;
+}
+#shoutbox.mamsb .mamsb-settings-chips button:focus { outline: none; }
+#shoutbox.mamsb .mamsb-settings-chips button:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
 #shoutbox.mamsb .mamsb-settings-panel label[hidden] { display: none !important; }
 #shoutbox.mamsb .mamsb-settings-range output {
   min-width: 42px;
@@ -892,12 +940,18 @@
 #shoutbox.mamsb {
   --sb-emoji-w: 38px;
   --sb-smilies-w: 80px;
+  --sb-format-w: 38px;
+  --sb-more-w: 46px;
   /* how much of the box's right end each button takes (0 when turned off) */
   --sb-emoji-used: 0px;
   --sb-smilies-used: 0px;
+  --sb-format-used: 0px;
+  --sb-more-used: 0px;
+  --sb-buttons-used: calc(var(--sb-format-used) + var(--sb-smilies-used) + var(--sb-emoji-used) + var(--sb-more-used));
 }
 #shoutbox.mamsb.mamsb-emoji-on { --sb-emoji-used: var(--sb-emoji-w); }
 #shoutbox.mamsb.mamsb-smilies-on { --sb-smilies-used: var(--sb-smilies-w); }
+#shoutbox.mamsb.mamsb-format-on { --sb-format-used: var(--sb-format-w); }
 #shoutbox.mamsb .mamsb-emoji-btn { display: none; }
 #shoutbox#shoutbox.mamsb.mamsb-emoji-on #sbform > .mamsb-emoji-btn {
   position: relative;
@@ -910,8 +964,9 @@
   box-sizing: border-box;
   width: var(--sb-emoji-w);
   height: auto;
-  /* pulled left over the box, stopping 1px short of its right border */
-  margin: 1px 1px 1px calc(-1 * var(--sb-emoji-w) - 1px) !important;
+  /* pulled left over the box, stopping 1px short of its right border (the
+     first of the box's buttons pulls them all back) */
+  margin: 1px 1px 1px calc(-1 * var(--sb-buttons-used) - 1px) !important;
   padding: 0 !important;
   background: none !important;
   color: var(--sb-text-muted) !important;
@@ -921,8 +976,8 @@
   cursor: pointer;
   transition: color 0.15s;
 }
-#shoutbox.mamsb:is(.mamsb-emoji-on, .mamsb-smilies-on) #shbox_text {
-  padding-right: calc(var(--sb-emoji-used) + var(--sb-smilies-used) + 2px) !important;
+#shoutbox.mamsb:is(.mamsb-emoji-on, .mamsb-smilies-on, .mamsb-format-on) #shbox_text {
+  padding-right: calc(var(--sb-buttons-used) + 2px) !important;
 }
 /* SMILIES button: left of the emoji button, inside the box like it. A small
    outlined label, like the "GIF" button in chat apps. */
@@ -938,8 +993,8 @@
   box-sizing: border-box;
   width: var(--sb-smilies-w);
   height: auto;
-  /* the first button pulls both back over the box's right end */
-  margin: 1px 1px 1px calc(-1 * (var(--sb-smilies-used) + var(--sb-emoji-used)) - 1px) !important;
+  /* the first button pulls them all back over the box's right end */
+  margin: 1px 1px 1px calc(-1 * var(--sb-buttons-used) - 1px) !important;
   padding: 0 !important;
   background: none !important;
   color: var(--sb-text-muted) !important;
@@ -951,7 +1006,8 @@
   transition: color 0.15s;
 }
 #shoutbox#shoutbox.mamsb.mamsb-smilies-on.mamsb-emoji-on #sbform > .mamsb-smilies-btn { margin-right: 0 !important; }
-#shoutbox#shoutbox.mamsb.mamsb-smilies-on.mamsb-emoji-on #sbform > .mamsb-emoji-btn { margin-left: 0 !important; }
+#shoutbox#shoutbox.mamsb.mamsb-smilies-on.mamsb-format-on #sbform > .mamsb-smilies-btn { margin-left: 0 !important; }
+#shoutbox#shoutbox.mamsb.mamsb-emoji-on:is(.mamsb-smilies-on, .mamsb-format-on) #sbform > .mamsb-emoji-btn { margin-left: 0 !important; }
 #shoutbox.mamsb .mamsb-smilies-btn:hover { color: var(--sb-text) !important; }
 #shoutbox.mamsb .mamsb-smilies-btn.is-open { color: var(--sb-accent) !important; }
 #shoutbox.mamsb .mamsb-smilies-btn:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: -3px; }
@@ -1213,6 +1269,350 @@
   max-width: 160px !important;
   max-height: 48px !important;
 }
+
+/* ---- Formatting: the Aa button and its panel ----
+   The Aa button sits left of SMILIES and the emoji button, inside the box
+   like them. formatPanel.place() sets the panel's height limit. */
+#shoutbox.mamsb .mamsb-format-btn { display: none; }
+#shoutbox#shoutbox.mamsb.mamsb-format-on #sbform > .mamsb-format-btn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sb-format-w);
+  height: auto;
+  margin: 1px 1px 1px calc(-1 * var(--sb-buttons-used) - 1px) !important;
+  padding: 0 !important;
+  background: none !important;
+  color: var(--sb-text-muted) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--sb-font) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+#shoutbox#shoutbox.mamsb.mamsb-format-on:is(.mamsb-smilies-on, .mamsb-emoji-on) #sbform > .mamsb-format-btn { margin-right: 0 !important; }
+#shoutbox.mamsb .mamsb-format-btn:hover { color: var(--sb-text) !important; }
+#shoutbox.mamsb .mamsb-format-btn.is-open { color: var(--sb-accent) !important; }
+#shoutbox.mamsb .mamsb-format-btn:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: -3px; }
+
+#shoutbox.mamsb .mamsb-format-panel {
+  position: absolute;
+  right: 16px;
+  bottom: calc(100% + 4px + var(--sb-preview-space, 0px));
+  z-index: 1001;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  max-height: var(--sb-format-max-h, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 0;
+  background: var(--sb-bg-secondary);
+  border: 1px solid var(--sb-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  cursor: default;
+}
+/* MaM's "Text and Smilies Entry: top": the message box is above the list */
+#shoutbox.mamsb .mamsb-format-panel.is-below { top: calc(100% + 4px + var(--sb-preview-space, 0px)); bottom: auto; }
+#shoutbox.mamsb .mamsb-format-panel[hidden],
+#shoutbox.mamsb .mamsb-format-panel [hidden] { display: none !important; }
+#shoutbox.mamsb .mamsb-format-panel button {
+  box-sizing: border-box;
+  margin: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--sb-font) !important;
+  cursor: pointer;
+}
+#shoutbox.mamsb .mamsb-format-panel button:focus { outline: none; }
+#shoutbox.mamsb .mamsb-format-panel button:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: 1px; }
+#shoutbox.mamsb .mamsb-format-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+#shoutbox.mamsb :is(.mamsb-format-tools, .mamsb-format-sizes) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0 !important;
+  background: var(--sb-bg-primary) !important;
+  color: var(--sb-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  transition: background 0.15s, border-color 0.15s;
+}
+#shoutbox.mamsb .mamsb-format-sizes button { height: 26px; }
+#shoutbox.mamsb :is(.mamsb-format-tools, .mamsb-format-sizes) button:hover { background: var(--sb-bg-tertiary) !important; }
+/* Lit: the selection already has it (or its address field is open) */
+#shoutbox.mamsb :is(.mamsb-format-tools, .mamsb-format-sizes) button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--sb-bg-tertiary) !important;
+  border-color: var(--sb-accent) !important;
+}
+#shoutbox.mamsb .mamsb-format-tools b { font-weight: 800; }
+#shoutbox.mamsb .mamsb-format-tools i { font-family: Georgia, "Times New Roman", serif; font-size: 16px; }
+#shoutbox.mamsb .mamsb-format-tools :is(sup, sub) { font-size: 9px; line-height: 0; }
+#shoutbox.mamsb .mamsb-format-tools svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#shoutbox.mamsb .mamsb-format-tools svg .mamsb-format-fill { fill: currentColor; stroke: none; }
+#shoutbox.mamsb .mamsb-format-tools svg.mamsb-format-rainbow { width: 20px; height: 20px; stroke-width: 2; }
+#shoutbox.mamsb .mamsb-format-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--sb-border);
+}
+#shoutbox.mamsb .mamsb-format-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+#shoutbox.mamsb .mamsb-format-label {
+  flex: none;
+  width: 40px;
+  color: var(--sb-text-secondary);
+  font-size: 12px;
+}
+#shoutbox.mamsb .mamsb-format-swatches { display: flex; gap: 5px; }
+#shoutbox.mamsb .mamsb-format-swatches button {
+  width: 18px;
+  height: 18px;
+  padding: 0 !important;
+  background: var(--mamsb-swatch) !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  transition: transform 0.1s;
+}
+#shoutbox.mamsb .mamsb-format-swatches button:hover { transform: scale(1.15); }
+#shoutbox.mamsb .mamsb-format-swatches button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--sb-bg-secondary), 0 0 0 3.5px var(--sb-text) !important;
+}
+/* Text boxes: hex colour, font name, link / image address */
+#shoutbox.mamsb .mamsb-format-input { position: relative; display: flex; flex: 1; min-width: 0; }
+#shoutbox.mamsb .mamsb-format-panel input[type="text"] {
+  flex: 1;
+  box-sizing: border-box;
+  width: auto !important;
+  min-width: 0;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 4px 7px !important;
+  background: var(--sb-bg-primary) !important;
+  color: var(--sb-text) !important;
+  border: 1px solid var(--sb-border) !important;
+  border-radius: 4px;
+  box-shadow: none !important;
+  outline: none;
+  font-family: var(--sb-font) !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
+#shoutbox.mamsb .mamsb-format-panel input[type="text"]::placeholder { color: var(--sb-text-muted); }
+#shoutbox.mamsb .mamsb-format-panel input[type="text"]:focus { border-color: var(--sb-accent) !important; }
+/* Not a valid colour / font name / address: nothing is applied */
+#shoutbox.mamsb .mamsb-format-panel .is-invalid input[type="text"] { border-color: var(--sb-danger) !important; }
+#shoutbox.mamsb .mamsb-format-hex { flex: 0 0 80px; margin-left: auto; }
+#shoutbox.mamsb .mamsb-format-panel .mamsb-format-hex input[type="text"] { padding-left: 23px !important; }
+/* Shows the colour typed; empty while it isn't one */
+#shoutbox.mamsb .mamsb-format-dot {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#shoutbox.mamsb .mamsb-format-dot.is-empty { border: 1px dashed var(--sb-text-muted); }
+#shoutbox.mamsb .mamsb-format-sizes { display: flex; gap: 4px; }
+#shoutbox.mamsb .mamsb-format-font {
+  flex: 1;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 4px 6px !important;
+  background: var(--sb-bg-primary) !important;
+  color: var(--sb-text) !important;
+  border: 1px solid var(--sb-border) !important;
+  border-radius: 4px;
+  font-family: var(--sb-font) !important;
+  font-size: 12px !important;
+}
+#shoutbox.mamsb .mamsb-format-font:focus { outline: none; border-color: var(--sb-accent) !important; }
+#shoutbox.mamsb .mamsb-format-font-other { flex: 1 1 100%; margin-left: 46px; }
+/* Link / image address, under the style buttons */
+#shoutbox.mamsb .mamsb-format-field { margin-top: 8px; }
+#shoutbox.mamsb .mamsb-format-field-row { display: flex; gap: 6px; }
+#shoutbox.mamsb .mamsb-format-panel .mamsb-format-insert {
+  flex: none;
+  padding: 4px 12px !important;
+  background: var(--sb-accent) !important;
+  color: #fff !important;
+  border: 1px solid var(--sb-accent) !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+#shoutbox.mamsb .mamsb-format-panel .mamsb-format-insert:hover { background: var(--sb-accent-hover) !important; }
+#shoutbox.mamsb .mamsb-format-tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--sb-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+#shoutbox.mamsb .mamsb-format-tick input { margin: 0 !important; accent-color: var(--sb-accent); }
+#shoutbox.mamsb .mamsb-format-foot {
+  margin: 10px -12px 0;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--sb-border);
+  color: var(--sb-text-muted);
+  font-size: 11.5px;
+}
+
+/* ---- Formatting preview ----
+   Floats over the list next to the message box, as wide as the box (from
+   your name, if shown). Above the Latest pill, below MaM's edit dialog.
+   composer.placePreview() sets its position. */
+#shoutbox.mamsb .mamsb-preview {
+  position: absolute;
+  left: var(--sb-preview-left, 16px);
+  bottom: calc(100% + 4px); /* 4px = PREVIEW_GAP */
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  width: var(--sb-preview-width, auto);
+  padding: 7px 4px 7px 12px;
+  background: var(--sb-bg-secondary);
+  border: 1px solid var(--sb-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}
+#shoutbox.mamsb .mamsb-preview.is-below { top: calc(100% + 4px); bottom: auto; }
+#shoutbox.mamsb .mamsb-preview[hidden] { display: none !important; }
+/* About three lines; longer messages scroll */
+#shoutbox.mamsb .mamsb-preview-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 4.2em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#shoutbox.mamsb .mamsb-preview-text::-webkit-scrollbar { width: 8px; }
+#shoutbox.mamsb .mamsb-preview-text::-webkit-scrollbar-thumb { background: var(--sb-border); border-radius: 4px; }
+#shoutbox.mamsb .mamsb-preview-text img { vertical-align: middle; max-height: 40px; }
+#shoutbox.mamsb .mamsb-preview .mamsb-preview-link { color: var(--sb-accent); }
+#shoutbox.mamsb .mamsb-preview .mamsb-preview-name { font-weight: 500; }
+#shoutbox.mamsb .mamsb-preview .rainbow-text {
+  background-image: linear-gradient(to left, violet, rgb(144, 0, 192), rgb(0, 0, 255), green, yellow, orange, red);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+/* What the preview doesn't draw: pictures from [img], and quotes' jump link */
+#shoutbox.mamsb .mamsb-preview-chip {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid var(--sb-border);
+  border-radius: 3px;
+  color: var(--sb-text-secondary);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 16px;
+  vertical-align: 1px;
+  -webkit-text-fill-color: currentColor;
+}
+#shoutbox.mamsb .mamsb-preview-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  color: var(--sb-text-muted) !important;
+  border: 0 !important;
+  border-radius: 4px;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+#shoutbox.mamsb .mamsb-preview-close:hover { color: var(--sb-text) !important; }
+#shoutbox.mamsb .mamsb-preview-close:focus { outline: none; }
+#shoutbox.mamsb .mamsb-preview-close:focus-visible { color: var(--sb-accent) !important; }
+#shoutbox.mamsb .mamsb-preview-close svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* ---- Character counter: under Shout, from 1,100 characters; red at MaM's limit ---- */
+#shoutbox.mamsb .mamsb-counter {
+  position: absolute;
+  right: var(--sb-counter-right, 16px);
+  bottom: 0;
+  color: var(--sb-text-muted);
+  font-family: var(--sb-font);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+  pointer-events: none;
+}
+#shoutbox.mamsb .mamsb-counter[hidden] { display: none !important; }
+#shoutbox.mamsb .mamsb-counter.is-full { color: var(--sb-danger); font-weight: 600; }
+
+/* ---- Mobile view: "+" in place of two or three of the box's buttons ---- */
+#shoutbox.mamsb .mamsb-more-btn { display: none; }
+#shoutbox.mamsb .mamsb-more-menu { display: none; }
 
 /* MaM's black rounded footer bar under the block */
 #fpShout:has(> #shoutbox.mamsb) > .blockFoot { display: none !important; }
@@ -1929,6 +2329,152 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 #shoutbox.mamsb.mamsb-mobile .mamsb-smilie-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); grid-auto-rows: 60px; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-smilie-item img { max-height: 52px !important; }
 
+/* Formatting panel: the same full-width sheet; bigger buttons */
+#shoutbox.mamsb.mamsb-mobile { --sb-format-w: 46px; }
+#shoutbox#shoutbox.mamsb.mamsb-mobile #sbform > .mamsb-format-btn { font-size: 17px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-panel {
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--sb-preview-space, 0px));
+  width: auto;
+  padding: 12px 12px 0;
+  border-width: 1px 0 0;
+  border-radius: 8px 8px 0 0;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  font-size: 15px;
+  animation: mamsb-emoji-sheet 0.15s ease-out;
+}
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-panel.is-below {
+  top: calc(100% + var(--sb-preview-space, 0px));
+  bottom: auto;
+  border-width: 0 0 1px;
+  border-radius: 0 0 8px 8px;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #shoutbox.mamsb.mamsb-mobile .mamsb-format-panel { animation: none; }
+}
+/* The nine style buttons share one row, however wide the phone */
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tools { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-sep { display: none; }
+#shoutbox.mamsb.mamsb-mobile :is(.mamsb-format-tools, .mamsb-format-sizes) button { width: 40px; height: 40px; font-size: 17px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tools button { width: auto; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tools svg { width: 22px; height: 22px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tools svg.mamsb-format-rainbow { width: 24px; height: 24px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tools :is(sup, sub) { font-size: 11px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-row { gap: 8px; margin-top: 12px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-label { width: 46px; font-size: 13px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-swatches { gap: 8px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-swatches button { width: 28px; height: 28px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-hex { flex: 1 1 100%; margin-left: 54px; } /* its own line, under the swatches */
+/* 16px text: no iPhone zoom when you tap a box */
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-panel input[type="text"],
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-font { padding: 8px 10px !important; font-size: 16px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-panel .mamsb-format-hex input[type="text"] { padding-left: 28px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-dot { left: 10px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-font-other { margin-left: 54px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-panel .mamsb-format-insert { padding: 8px 16px !important; font-size: 15px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tick { padding: 6px 0; font-size: 14px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-tick input { width: 20px; height: 20px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-format-foot { font-size: 13px; padding: 10px 12px 12px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-preview { font-size: 15px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-preview-close { width: 36px; height: 30px; }
+/* Room for the counter under the box */
+#shoutbox.mamsb.mamsb-mobile.mamsb-counting #sbform { padding-bottom: 16px !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-counter { font-size: 11.5px; line-height: 15px; }
+
+/* "+": with two or three of Aa, SMILIES and emoji on, one button opens a
+   menu of them, leaving room to type */
+#shoutbox.mamsb.mamsb-mobile.mamsb-fold {
+  --sb-format-used: 0px;
+  --sb-smilies-used: 0px;
+  --sb-emoji-used: 0px;
+  --sb-more-used: var(--sb-more-w);
+}
+#shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-fold #sbform > :is(.mamsb-format-btn, .mamsb-smilies-btn, .mamsb-emoji-btn) {
+  display: none !important;
+}
+#shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-fold #sbform > .mamsb-more-btn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sb-more-w);
+  height: auto;
+  margin: 1px 1px 1px calc(-1 * var(--sb-buttons-used) - 1px) !important;
+  padding: 0 !important;
+  background: none !important;
+  color: var(--sb-text-muted) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+#shoutbox.mamsb .mamsb-more-btn.is-open { color: var(--sb-accent) !important; }
+#shoutbox.mamsb .mamsb-more-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-fold .mamsb-more-menu:not([hidden]) {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 4px);
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px 0;
+  background: var(--sb-bg-secondary);
+  border: 1px solid var(--sb-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font-family: var(--sb-font);
+}
+#shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-fold .mamsb-more-menu.is-below:not([hidden]) { top: calc(100% + 4px); bottom: auto; }
+#shoutbox.mamsb .mamsb-more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 !important;
+  padding: 10px 16px !important;
+  background: none !important;
+  color: var(--sb-text) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--sb-font) !important;
+  font-size: 16px !important;
+  text-align: left;
+  cursor: pointer;
+}
+#shoutbox.mamsb .mamsb-more-menu button:active { background: var(--sb-bg-tertiary) !important; }
+#shoutbox.mamsb .mamsb-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  color: var(--sb-text-secondary);
+}
+#shoutbox.mamsb .mamsb-more-aa { font-size: 17px; font-weight: 600; }
+#shoutbox.mamsb .mamsb-more-icon .mamsb-smilies-chip { padding: 3px 5px; font-size: 12px; letter-spacing: 0.02em; }
+#shoutbox.mamsb .mamsb-more-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+#shoutbox.mamsb .mamsb-more-icon svg .mamsb-emoji-eye { fill: currentColor; stroke: none; }
+
 /* Settings: a full-screen sheet, without the options that don't apply here */
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-panel {
   position: fixed;
@@ -1943,8 +2489,10 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   z-index: 1002;
 }
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-title { padding: 14px 16px 6px; font-size: 16px; }
-#shoutbox.mamsb.mamsb-mobile .mamsb-settings-heading { padding: 12px 16px 4px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-settings-heading { margin: 0 16px 4px !important; padding: 14px 0 6px; font-size: 12px !important; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-panel label { padding: 10px 16px; font-size: 15px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-settings-chips { gap: 8px; padding: 10px 16px; font-size: 15px; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-settings-chips button { padding: 7px 14px !important; font-size: 14px !important; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-note { font-size: 13px; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-panel input[type="checkbox"] { width: 20px; height: 20px; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-settings-panel [data-desktop-only] { display: none !important; }
@@ -2854,6 +3402,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 
   function exitMobileView(root) {
     mobileViewActive = false;
+    composer.closeMenu(); // its "+" button is mobile view's only
     window.visualViewport?.removeEventListener('resize', visibleAreaListener);
     window.visualViewport?.removeEventListener('scroll', visibleAreaListener);
     window.removeEventListener('resize', visibleAreaListener);
@@ -3491,10 +4040,12 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const htmlStyle = document.documentElement.style;
       const current = Number.parseFloat(htmlStyle.getPropertyValue('--sb-list-h'));
       const changed = Number.isNaN(current) || Math.abs(current - height) >= MIN_HEIGHT_CHANGE;
-      // Only fitting to the window can feed back on itself; a custom height
-      // changes only when you change it.
-      const allowed = mode !== 'window' || !fitGuard || fitGuard.allow();
-      if (changed && allowed) {
+      // Only fitting to the window can feed back on itself (a custom height
+      // changes only when you change it), and only real changes count towards
+      // the guard: checks that change nothing (e.g. each step of a Settings
+      // slider) aren't a loop. allow() is only asked once there's a change.
+      const guarded = mode === 'window' && fitGuard;
+      if (changed && (!guarded || fitGuard.allow())) {
         keepingNewestInView(list, () => htmlStyle.setProperty('--sb-list-h', `${height}px`));
       }
     }
@@ -3528,6 +4079,11 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     } else {
       smiliePicker.close();
     }
+    root.classList.toggle('mamsb-format-on', settings.formatButton);
+    if (!settings.formatButton) formatPanel.close();
+    // Mobile view folds two or three of these buttons into one "+".
+    const boxButtons = [settings.formatButton, settings.smiliesButton, settings.emojiPicker].filter(Boolean).length;
+    root.classList.toggle('mamsb-fold', boxButtons >= 2);
     root.style.setProperty('--sb-zebra', String(settings.zebraStrength / 100));
     root.style.setProperty('--sb-hover', String(HOVER_SHADE / 100));
     root.style.setProperty('--sb-nick-w', `${settings.nickColumnWidth}px`);
@@ -3536,6 +4092,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     root.classList.toggle('mamsb-coarse', coarsePointer.matches); // touch screen, whatever the Mobile view setting
     fitHeight(root);
     updateMobileView(root);
+    if (!(mobileViewActive && boxButtons >= 2)) composer.closeMenu();
+    composer.update();
   }
 
   // Settings that need every shout revisited, and what to redo for each.
@@ -3591,7 +4149,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         <div class="mamsb-settings-title">Shoutbox settings</div>
         <div class="mamsb-settings-cols">
           <section>
-            <h4 class="mamsb-settings-heading">Messages</h4>
+            <h4 class="mamsb-settings-heading">Shouts</h4>
             <label data-not-touch title="Fit to window: as tall as your browser window allows. MaM default: MaM's original 250px. Custom: a height you choose.">Shoutbox height
               <select data-key="listHeight">
                 <option value="mam">MaM default</option>
@@ -3604,36 +4162,43 @@ html.mamsb-mobile-open body > .ui-autocomplete {
               <input type="number" min="${CUSTOM_HEIGHT_MIN}" max="${CUSTOM_HEIGHT_MAX}" step="${CUSTOM_HEIGHT_STEP}"
                 data-key="customHeight" inputmode="numeric"><span>px</span>
             </label>
-            <label title="After clicking Load Older, adds a line where the older shouts begin."><input type="checkbox" data-key="loadDivider"> Mark where older shouts were loaded</label>
-            <label title="The full time, with seconds, still shows when you hover over it."><input type="checkbox" data-key="shortTimestamps"> Hide seconds in times (11:06)</label>
-            <label title="Instead of dates like 2026-11-06. Older dates are written out in full."><input type="checkbox" data-key="friendlyDates"> Show dates as "Today" / "Yesterday"</label>
-            <label title="Gives every other shout a slightly lighter background, so rows are easier to follow."><input type="checkbox" data-key="zebraRows"> Shade every other shout</label>
-            <label class="mamsb-settings-range mamsb-settings-sub" data-depends="zebraRows"
-              title="Always lighter than plain rows and darker than the shout under the mouse.">Shading strength
-              <input type="range" min="${ZEBRA_MIN}" max="${ZEBRA_MAX}" step="0.5" data-key="zebraStrength"
-                data-unit="%"><output></output>
+            <label class="mamsb-settings-range mamsb-settings-shading" title="Gives every other shout a slightly lighter background, so rows are easier to follow. Always darker than the shout under the mouse.">Shade every other shout
+              <input type="range" min="0" max="${ZEBRA_MAX}" step="${ZEBRA_MIN}" data-shading data-unit="%" data-off="Off"
+                aria-label="Shade every other shout"><output></output>
             </label>
-            <label data-desktop-only title="Draws a thin border around the shout your mouse is over."><input type="checkbox" data-key="hoverOutline"> Outline the shout under the mouse</label>
+            <label data-desktop-only title="Draws a thin border around the shout your mouse is over."><input type="checkbox" data-key="hoverOutline"> Outline shout under mouse</label>
+            <label title="After you click Load Older, a line (&quot;Earlier shouts loaded above&quot;) separates the older shouts it added from the ones you were reading."><input type="checkbox" data-key="loadDivider"> Divider after Load Older</label>
             <label data-not-staff title="Off: each shout has ✉ to send a PM instead, and your own shouts have ✎ while MaM still lets you edit them. Staff always have the menu."><input type="checkbox" data-key="shoutMenu">
-              <span>Show MaM's ⋮ menu on each shout<small class="mamsb-settings-note">In place of the ✉ and ✎ buttons</small></span></label>
+              <span>MaM's ⋮ menu on shouts<small class="mamsb-settings-note">In place of the ✉ and ✎ buttons</small></span></label>
           </section>
           <section>
-            <h4 class="mamsb-settings-heading">Names</h4>
+            <h4 class="mamsb-settings-heading">Names &amp; times</h4>
             <label title="MaM only sends flags if they're switched on in your MaM preferences."><input type="checkbox" data-key="showFlags">
-              <span>Show country flags<small class="mamsb-settings-note">Also needs flags on in your MaM preferences</small></span></label>
-            <label><input type="checkbox" data-key="showUserIcons"> Show rank &amp; donor icons</label>
-            <label title="Lightens (or darkens) a name colour only as much as needed to read it. Colours that already read well are left alone."><input type="checkbox" data-key="fixNickContrast"> Fix name colours that are hard to read</label>
-            <label title="Some names, e.g. staff, have a coloured background. When off, that colour is used for the name text instead."><input type="checkbox" data-key="nickBackgrounds"> Keep coloured backgrounds behind names</label>
+              <span>Country flags<small class="mamsb-settings-note">Also needs flags on in your MaM preferences</small></span></label>
+            <label><input type="checkbox" data-key="showUserIcons"> Rank &amp; donor icons</label>
+            <label title="Lightens (or darkens) a name colour only as much as needed to read it. Colours that already read well are left alone."><input type="checkbox" data-key="fixNickContrast"> Fix hard-to-read colours</label>
+            <label title="Some names, e.g. staff, have a coloured background. When off, that colour is used for the name text instead."><input type="checkbox" data-key="nickBackgrounds"> Coloured name backgrounds</label>
             <label class="mamsb-settings-range" data-desktop-only title="Names too long for the column fade out. Hover over a name to see it in full.">Name column
               <input type="range" min="${NICK_WIDTH_MIN}" max="${NICK_WIDTH_MAX}" step="5" data-key="nickColumnWidth" data-unit="px"><output></output>
             </label>
+            <label title="Times show as 11:06. The full time, with seconds, still shows when you hover over it."><input type="checkbox" data-key="shortTimestamps"> Hide seconds (11:06)</label>
+            <label title="Date lines read &quot;Today&quot; and &quot;Yesterday&quot; instead of 2026-11-06, and older dates are written out in full (e.g. Friday, 13 November 2026). Hover over one to see the original date."><input type="checkbox" data-key="friendlyDates"> "Today" / "Yesterday" dates</label>
           </section>
           <section>
-            <h4 class="mamsb-settings-heading">Message box &amp; full screen</h4>
-            <label title="Shows who you're shouting as, at the start of the message box."><input type="checkbox" data-key="showInputNick"> Show your name in the box</label>
-            <label title="A button between the message box and Shout that opens a searchable list of emoji."><input type="checkbox" data-key="emojiPicker"> Emoji button</label>
-            <label title="A SMILIES button next to the emoji button opens a searchable grid of MaM's smilies. Off: MaM's Smilies tab instead."><input type="checkbox" data-key="smiliesButton"> Smilies button (replaces the Smilies tab)</label>
-            <label data-desktop-only title="After using MaM's full-screen button, press Esc to shrink the shoutbox back."><input type="checkbox" data-key="escRestoresSize"> Press Esc to leave full-screen view</label>
+            <h4 class="mamsb-settings-heading">Message box</h4>
+            <label title="Shows who you're shouting as, at the start of the message box."><input type="checkbox" data-key="showInputNick"> Your name in the box</label>
+            <div class="mamsb-settings-chips" role="group" aria-label="Buttons in the message box">
+              <span>Buttons</span>
+              <button type="button" data-toggle="formatButton" aria-pressed="false" aria-label="Formatting button (Aa)"
+                title="Aa: bold, italic, colours, sizes, fonts, links and images (MaM's BBCode tags)">Aa</button>
+              <button type="button" data-toggle="smiliesButton" aria-pressed="false" aria-label="Smilies button"
+                title="SMILIES: a searchable grid of MaM's smilies. It replaces the Smilies tab; turn it off to get the tab back.">Smilies</button>
+              <button type="button" data-toggle="emojiPicker" aria-pressed="false" aria-label="Emoji button"
+                title="☺: a searchable list of emoji">Emoji</button>
+            </div>
+            <label title="Shows how your shout will look, just above the message box, when it has formatting or is too long to see in the box. Its × hides it until you send or clear the box."><input type="checkbox" data-key="formatPreview"> Formatting preview</label>
+            <h4 class="mamsb-settings-heading">Full screen</h4>
+            <label data-desktop-only title="After using MaM's full-screen button, press Esc to shrink the shoutbox back."><input type="checkbox" data-key="escRestoresSize"> Esc leaves full screen</label>
             <label title="A touch-friendly layout when the shoutbox is full screen: bigger text and buttons, and the message box stays above the keyboard.">Mobile view
               <select data-key="mobileView">
                 <option value="auto">On touch screens</option>
@@ -3661,14 +4226,39 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     const button = li.querySelector('.mamsb-settings-btn');
     const panel = li.querySelector('.mamsb-settings-panel');
     const wordsInput = panel.querySelector('input[data-key="highlightWords"]');
+    // Shading is one slider for two settings: Off (0) turns zebraRows off and
+    // keeps zebraStrength, so dragging back brings the last strength back.
+    const shading = panel.querySelector('input[data-shading]');
 
+    /** The value beside a slider: "130px", "3%", or its data-off text at 0. */
     const showSliderValue = (slider) => {
       const output = slider.parentElement.querySelector('output');
-      if (output) output.textContent = `${slider.value}${slider.dataset.unit || ''}`;
+      if (!output) return;
+      const off = slider.dataset.off && Number(slider.value) === 0;
+      output.textContent = off ? slider.dataset.off : `${slider.value}${slider.dataset.unit || ''}`;
+    };
+
+    /** The message box's buttons: chips lit while on. */
+    const showChips = () => {
+      for (const chip of panel.querySelectorAll('[data-toggle]')) {
+        chip.setAttribute('aria-pressed', String(settings[chip.dataset.toggle]));
+      }
+    };
+
+    // Sliders preview as you drag (saved once you let go: see 'change' below).
+    // Dragging fires many input events a second; re-apply the layout at most
+    // once a frame.
+    let layoutFrame = 0;
+    const previewLayout = () => {
+      if (layoutFrame) return;
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = 0;
+        applyLayout(root);
+      });
     };
 
     // Sub-options only show while their parent option is on: data-depends="key"
-    // for a checkbox (e.g. shading strength), "key=value" for a dropdown choice.
+    // for a checkbox, "key=value" for a dropdown choice (e.g. the custom height).
     const showDependentOptions = () => {
       for (const option of panel.querySelectorAll('[data-depends]')) {
         const [key, value] = option.dataset.depends.split('=');
@@ -3690,6 +4280,9 @@ html.mamsb-mobile-open body > .ui-autocomplete {
           if (control.type === 'range') showSliderValue(control);
         }
       }
+      shading.value = settings.zebraRows ? settings.zebraStrength : 0;
+      showSliderValue(shading);
+      showChips();
       showDependentOptions();
     };
 
@@ -3742,8 +4335,26 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       }
     });
 
+    panel.addEventListener('click', (event) => {
+      const chip = event.target.closest('[data-toggle]');
+      if (!chip) return;
+      const key = chip.dataset.toggle;
+      settings[key] = !settings[key];
+      showChips();
+      saveSettings();
+      applySettings(root, SETTING_EFFECTS[key] || []);
+    });
+
     let typingTimer = null;
     panel.addEventListener('input', (event) => {
+      if (event.target === shading) {
+        const strength = Number(shading.value);
+        settings.zebraRows = strength > 0;
+        if (strength > 0) settings.zebraStrength = strength;
+        showSliderValue(shading);
+        previewLayout();
+        return;
+      }
       const control = event.target.closest('[data-key]');
       if (!control) return;
       const key = control.dataset.key;
@@ -3754,10 +4365,9 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         saveSettings();
         applySettings(root, SETTING_EFFECTS[key] || []);
       } else if (control.type === 'range') {
-        // Live preview while dragging; saved once you let go (see 'change' below).
         settings[key] = Number(control.value);
         showSliderValue(control);
-        applyLayout(root);
+        previewLayout();
       } else if (control.tagName === 'SELECT') {
         settings[key] = control.value;
         showDependentOptions();
@@ -3774,7 +4384,13 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     });
     panel.addEventListener('change', (event) => {
       const control = event.target;
-      if (control.type === 'range') saveSettings();
+      if (control.type === 'range') {
+        // Let go of a slider: save, and apply its final value now.
+        cancelAnimationFrame(layoutFrame);
+        layoutFrame = 0;
+        saveSettings();
+        applyLayout(root);
+      }
       // Number boxes apply on Enter, leaving the box, or the arrows; not on
       // every keystroke, or typing 800 would pass through 8 and 80.
       if (control.type === 'number') {
@@ -3845,7 +4461,9 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 
   // Parts of the shoutbox that never contain shouts: the script's own panels
   // and pills, and MaM's Smilies tab.
-  const OWN_PARTS = '.mamsb-emoji-picker, .mamsb-settings, .mamsb-latest-pill, .mamsb-zoom-pill, #smilies';
+  const OWN_PARTS =
+    '.mamsb-emoji-picker, .mamsb-settings, .mamsb-latest-pill, .mamsb-zoom-pill, #smilies, ' +
+    '.mamsb-format-panel, .mamsb-preview, .mamsb-counter, .mamsb-more-menu';
 
   function isInOwnParts(node) {
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
@@ -4053,6 +4671,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     // Before setUpSizing: its Esc handler (leave full screen) must come after ours.
     emojiPicker.build(root);
     smiliePicker.build(root); // after the emoji button, so it can sit to its left
+    formatPanel.build(root); // and the Aa button to the left of both
+    composer.build(root);
     suggestionLists.setUp(root);
 
     const input = root.querySelector('#shbox_text');
@@ -4329,6 +4949,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       this.place();
       this.list.scrollTop = 0;
       if (canFocusSearch()) this.search.focus({ preventScroll: true });
+      composer.update(); // the preview steps aside while a picker is open
     },
 
     close({ backToInput = false } = {}) {
@@ -4337,6 +4958,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       this.button.setAttribute('aria-expanded', 'false');
       this.button.classList.remove('is-open');
       if (backToInput) this.root.querySelector('#shbox_text')?.focus({ preventScroll: true });
+      composer.update();
     },
 
     /**
@@ -4476,9 +5098,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const text = makeText(input.value, start, end);
       const limit = input.maxLength > 0 ? input.maxLength : Infinity;
       if (input.value.length - (end - start) + text.length > limit) return; // wouldn't fit
-      input.setRangeText(text, start, end, 'end');
+      replaceInMessageBox(input, start, end, text); // as typing would, so Ctrl/⌘+Z undoes it
       this.inputUsed = true;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
       if (!keepOpen) this.close({ backToInput: true });
       else if (canFocusSearch()) this.search.focus({ preventScroll: true });
     },
@@ -4487,6 +5108,15 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // ---------------------------------------------------------------------------
   // Emoji picker: the panel
   // ---------------------------------------------------------------------------
+  // The emoji button's face (also in mobile view's "+" menu).
+  const EMOJI_ICON = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.2 14.2a4.6 4.6 0 0 0 7.6 0" />
+      <circle class="mamsb-emoji-eye" cx="9" cy="9.8" r="1.2" />
+      <circle class="mamsb-emoji-eye" cx="15" cy="9.8" r="1.2" />
+    </svg>`;
+
   const emojiPicker = {
     ...pickerBase,
     MAX_HEIGHT: 380, // px, on desktop
@@ -4519,13 +5149,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       button.setAttribute('aria-label', 'Emoji');
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = `
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M8.2 14.2a4.6 4.6 0 0 0 7.6 0" />
-          <circle class="mamsb-emoji-eye" cx="9" cy="9.8" r="1.2" />
-          <circle class="mamsb-emoji-eye" cx="15" cy="9.8" r="1.2" />
-        </svg>`;
+      button.innerHTML = EMOJI_ICON;
       send.before(button);
       this.button = button;
 
@@ -4582,6 +5206,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     open() {
       if (!this.panel || !settings.emojiPicker) return;
       smiliePicker.close();
+      formatPanel.close();
+      composer.closeMenu();
       if (!this.built) this.buildList();
       this.showTone();
       this.show();
@@ -4833,6 +5459,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     open() {
       if (!this.panel || !settings.smiliesButton) return;
       emojiPicker.close();
+      formatPanel.close();
+      composer.closeMenu();
       if (!this.sources().length) this.requestLoad();
       if (!this.built || this.sources().length !== this.items.length) this.buildList();
       this.show();
@@ -4923,6 +5551,1230 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         const after = /\s/.test(value[end] || '') ? '' : ' ';
         return `${before}${item.code}${after}`;
       }, keepOpen);
+    },
+  };
+
+  // ---------------------------------------------------------------------------
+  // BBCode: reading the tags in the message box
+  // ---------------------------------------------------------------------------
+  // MaM's shoutbox tags, as listed in its forum guide "Shoutbox BBCode: A
+  // Small Guide". The formatting panel adds and removes them; the preview
+  // draws them.
+  const STYLE_TAGS = ['b', 'i', 'u', 's', 'sup', 'sub', 'rainbow']; // [b]…[/b]
+  const VALUE_TAGS = ['color', 'size', 'font']; // [color=…]…[/color]
+  const IMAGE_TAGS = ['img', 'imgurl'];
+  // Formatting you add yourself. Mentions ([ulink]) and quotes ([quote=…])
+  // come from MaM's @ and quote buttons, so on their own they don't call for
+  // the preview.
+  const FORMAT_TAGS = new Set([...STYLE_TAGS, ...VALUE_TAGS, 'url', ...IMAGE_TAGS]);
+  const PAIRED_TAGS = new Set([...FORMAT_TAGS, 'ulink']);
+  const BBCODE_TAG = /\[(\/?)([a-z]+)(?:=([^\]]*))?\]/gi;
+  const URL_TEXT = /^https?:\/\/[^\s[\]"<>]+$/i;
+  const FONT_NAME = /^[a-z0-9][a-z0-9 _-]{0,39}$/i;
+
+  /** Every tag MaM knows in `text`, in order: { name, closing, value, start, end, text }. */
+  function bbTags(text) {
+    const tags = [];
+    for (const match of text.matchAll(BBCODE_TAG)) {
+      const name = match[2].toLowerCase();
+      const closing = match[1] === '/';
+      const value = match[3] ?? null;
+      // [quote=…] stands alone; everything else comes in pairs.
+      if (name === 'quote' ? closing || !value : !PAIRED_TAGS.has(name)) continue;
+      if (closing && value !== null) continue;
+      tags.push({ name, closing, value, start: match.index, end: match.index + match[0].length, text: match[0] });
+    }
+    return tags;
+  }
+
+  /** Does this opening tag have the value its kind needs (or none, if it takes none)? */
+  function validOpening(tag) {
+    if (STYLE_TAGS.includes(tag.name) || IMAGE_TAGS.includes(tag.name)) return tag.value === null;
+    if (VALUE_TAGS.includes(tag.name) || tag.name === 'ulink') return Boolean(tag.value?.trim());
+    return true; // [url] and [url=…]
+  }
+
+  /**
+   * Opening and closing tags that belong together: [{ name, value, open,
+   * close }]. A tag left open inside another pair doesn't count. With
+   * `allowEmpty` off, pairs with nothing between their tags don't count
+   * either: MaM shows those as typed.
+   */
+  function bbPairs(text, { allowEmpty = true, tags = bbTags(text) } = {}) {
+    const pairs = [];
+    const opened = [];
+    for (const tag of tags) {
+      if (tag.name === 'quote') continue;
+      if (!tag.closing) {
+        if (validOpening(tag)) opened.push(tag);
+        continue;
+      }
+      const index = opened.findLastIndex((open) => open.name === tag.name);
+      if (index === -1) continue;
+      const open = opened[index];
+      opened.length = index;
+      if (allowEmpty || tag.start > open.end) pairs.push({ name: open.name, value: open.value, open, close: tag });
+    }
+    return pairs;
+  }
+
+  /** The selection, less any whole tags at its ends: selecting "[b]bold[/b]" means "bold". */
+  function trimTags(tags, start, end) {
+    for (let moved = true; moved && start < end; ) {
+      moved = false;
+      for (const tag of tags) {
+        if (tag.start === start && tag.end <= end) {
+          start = tag.end;
+          moved = true;
+        } else if (tag.end === end && tag.start >= start) {
+          end = tag.start;
+          moved = true;
+        }
+      }
+    }
+    return [start, Math.max(start, end)];
+  }
+
+  /** The innermost pair named one of `names` whose content holds start…end. */
+  function enclosingPair(pairs, names, start, end) {
+    let found = null;
+    for (const pair of pairs) {
+      if (!names.includes(pair.name) || pair.open.end > start || end > pair.close.start) continue;
+      if (!found || pair.open.start > found.open.start) found = pair;
+    }
+    return found;
+  }
+
+  /** Does the message have formatting of your own (not just MaM's mentions and quotes)? */
+  function hasFormatting(text) {
+    return bbPairs(text, { allowEmpty: false }).some((pair) => FORMAT_TAGS.has(pair.name));
+  }
+
+  /** "#3b82f6" or "3B8" → "#3B82F6" / "#3B8"; null if it isn't a hex colour. */
+  function cleanHex(text) {
+    const hex = String(text).trim().replace(/^#/, '');
+    return /^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex) ? `#${hex.toUpperCase()}` : null;
+  }
+
+  /** A web address typed into the panel (https:// is added if it has none), or null if it isn't one. */
+  function cleanAddress(text) {
+    let address = text.trim();
+    if (!address) return null;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = `https://${address.replace(/^\/+/, '')}`;
+    return URL_TEXT.test(address) && /^https?:\/\/[^/]+\.[^/]/i.test(address) ? address : null;
+  }
+
+  // ---- Changes to the message box. Each takes (value, start, end) and returns
+  // { from, to, text, select: [start, end] }: replace from…to with text, then
+  // select that. ----
+
+  /** Put `before` and `after` round start…end, keeping the same text selected. */
+  function wrapEdit(value, start, end, before, after) {
+    const inner = value.slice(start, end);
+    const innerStart = start + before.length;
+    return { from: start, to: end, text: before + inner + after, select: [innerStart, innerStart + inner.length] };
+  }
+
+  /**
+   * Take start…end out of `pair`, or with `opening`, give it that opening tag
+   * instead (a new colour, size or font). The parts of the pair outside the
+   * selection keep the formatting they had. With nothing selected, the whole
+   * pair changes.
+   */
+  function reformatEdit(value, pair, start, end, opening = null) {
+    const { open, close } = pair;
+    if (start === end) {
+      const inner = value.slice(open.end, close.start);
+      const before = opening ?? '';
+      const cursor = open.start + before.length + (start - open.end);
+      return { from: open.start, to: close.end, text: before + inner + (opening ? close.text : ''), select: [cursor, cursor] };
+    }
+    const left = value.slice(open.end, start);
+    const middle = value.slice(start, end);
+    const right = value.slice(end, close.start);
+    const leftPart = left ? open.text + left + close.text : '';
+    const middlePart = opening ? opening + middle + close.text : middle;
+    const rightPart = right ? open.text + right + close.text : '';
+    const middleStart = open.start + leftPart.length + (opening ? opening.length : 0);
+    return {
+      from: open.start,
+      to: close.end,
+      text: leftPart + middlePart + rightPart,
+      select: [middleStart, middleStart + middle.length],
+    };
+  }
+
+  /**
+   * The selection less whole tags at its ends (see trimTags), and the
+   * innermost pair named one of `names` around it: { start, end, pair }.
+   */
+  function pairAround(value, start, end, names) {
+    const tags = bbTags(value);
+    [start, end] = trimTags(tags, start, end);
+    return { start, end, pair: enclosingPair(bbPairs(value, { tags }), names, start, end) };
+  }
+
+  /** Bold, italic, …: on if the selection doesn't have it, off if it does. */
+  function styleEdit(name) {
+    return (value, selStart, selEnd) => {
+      const { start, end, pair } = pairAround(value, selStart, selEnd, [name]);
+      return pair ? reformatEdit(value, pair, start, end) : wrapEdit(value, start, end, `[${name}]`, `[/${name}]`);
+    };
+  }
+
+  /**
+   * [name=newValue] round the selection, replacing the one it has. null takes
+   * it off. `toggle`: choosing the value it already has takes it off.
+   */
+  function valueEdit(name, newValue, { toggle = false } = {}) {
+    return (value, selStart, selEnd) => {
+      const { start, end, pair } = pairAround(value, selStart, selEnd, [name]);
+      if (newValue === null) return pair ? reformatEdit(value, pair, start, end) : null;
+      if (pair && pair.value.trim().toLowerCase() === newValue.toLowerCase()) {
+        return toggle ? reformatEdit(value, pair, start, end) : null;
+      }
+      const opening = `[${name}=${newValue}]`;
+      return pair ? reformatEdit(value, pair, start, end, opening) : wrapEdit(value, start, end, opening, `[/${name}]`);
+    };
+  }
+
+  /** Take off the link or image tags round the selection, leaving what was inside. */
+  function unwrapEdit(names) {
+    return (value, selStart, selEnd) => {
+      const { start, end, pair } = pairAround(value, selStart, selEnd, names);
+      return pair ? reformatEdit(value, pair, start, end) : null;
+    };
+  }
+
+  /**
+   * Replace start…end of the message box with `text` as typing would, so
+   * Ctrl/⌘+Z undoes it. With `focus` off (you've just clicked away to
+   * something else), it changes the text without taking the focus back, and
+   * that change can't be undone with Ctrl/⌘+Z.
+   */
+  function replaceInMessageBox(input, start, end, text, { focus = true } = {}) {
+    if (start === end && !text) return;
+    if (focus) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(start, end);
+      let typed = false;
+      try {
+        typed = document.execCommand('insertText', false, text);
+      } catch {
+        // not supported here: change it directly below
+      }
+      if (typed) return;
+    }
+    input.setRangeText(text, start, end, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formatting panel (the Aa button in the message box)
+  // ---------------------------------------------------------------------------
+  // A button for each of MaM's tags. Each wraps the selected text in its tag
+  // (or puts an empty pair at the cursor, ready to type into), and the same
+  // button again takes the tag off. Buttons for formatting the selection
+  // already has are lit. It only ever types into the message box.
+  const FORMAT_STYLES = [
+    { tag: 'b', label: 'Bold', face: '<b>B</b>' },
+    { tag: 'i', label: 'Italic', face: '<i>I</i>' },
+    { tag: 'u', label: 'Underline', face: '<u>U</u>' },
+    { tag: 's', label: 'Strikethrough', face: '<s>S</s>' },
+    { tag: 'sup', label: 'Superscript', face: 'x<sup>2</sup>' },
+    { tag: 'sub', label: 'Subscript', face: 'x<sub>2</sub>' },
+  ];
+  // Mid-tone colours that read on both MaM's dark and light themes (at least
+  // 3:1 against each).
+  const FORMAT_COLOURS = [
+    ['Red', '#E5484D'],
+    ['Orange', '#E0701F'],
+    ['Yellow', '#B38F00'],
+    ['Green', '#2E9E4F'],
+    ['Teal', '#12968F'],
+    ['Blue', '#3B7CF0'],
+    ['Purple', '#9561E2'],
+    ['Pink', '#D63C96'],
+  ];
+  // Fonts most computers have. (Phones have few of them: readers without a
+  // font see the normal one.)
+  const FORMAT_FONTS = [
+    'Arial',
+    'Verdana',
+    'Georgia',
+    'Times New Roman',
+    'Trebuchet MS',
+    'Courier New',
+    'Comic Sans MS',
+    'Impact',
+  ];
+  const FORMAT_SIZE_PX = [9, 11, 13, 15, 18, 21]; // how big each size number is drawn on its button
+  const LINK_ICON = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M10.6 13.4a4 4 0 0 0 5.66 0l3.18-3.18a4 4 0 0 0-5.66-5.66l-1.06 1.06" />
+      <path d="M13.4 10.6a4 4 0 0 0-5.66 0l-3.18 3.18a4 4 0 0 0 5.66 5.66l1.06-1.06" />
+    </svg>`;
+  const IMAGE_ICON = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M5 17l4.5-4.5 3 3 2.5-2.5 4 4" />
+      <circle class="mamsb-format-fill" cx="15.5" cy="9.5" r="1.5" />
+    </svg>`;
+  const RAINBOW_ICON = `
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="mamsb-format-rainbow">
+      <path d="M3 18a9 9 0 0 1 18 0" stroke="#E5484D" />
+      <path d="M5.5 18a6.5 6.5 0 0 1 13 0" stroke="#E8B500" />
+      <path d="M8 18a4 4 0 0 1 8 0" stroke="#2E9E4F" />
+      <path d="M10.5 18a1.5 1.5 0 0 1 3 0" stroke="#3B7CF0" />
+    </svg>`;
+
+  const formatPanel = {
+    root: null,
+    input: null,
+    button: null,
+    panel: null,
+    parts: {}, // the panel's controls, by name
+    selection: null, // [start, end]: what was last selected in the message box
+    fieldMode: null, // 'link' or 'image' while the address field is showing
+    fieldSelection: null, // the selection the address field is for
+    hexCommitted: '', // what the hex box held when it was last applied (or filled in)
+    fontCommitted: '', // the same for the font name box
+    refreshFrame: 0,
+
+    build(root) {
+      const form = root.querySelector('#sbform');
+      const send = form?.querySelector('#shout_send');
+      const input = root.querySelector('#shbox_text');
+      if (!send || !input || form.querySelector('.mamsb-format-btn')) return;
+      this.root = root;
+      this.input = input;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mamsb-format-btn';
+      button.title = 'Formatting';
+      button.setAttribute('aria-label', 'Formatting');
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<span aria-hidden="true">Aa</span>';
+      // Left of the SMILIES and emoji buttons.
+      (form.querySelector('.mamsb-smilies-btn') || form.querySelector('.mamsb-emoji-btn') || send).before(button);
+      this.button = button;
+
+      const panel = document.createElement('div');
+      panel.className = 'mamsb-format-panel';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', 'Formatting');
+      panel.hidden = true;
+      panel.innerHTML = `
+        <div class="mamsb-format-tools" role="group" aria-label="Style">
+          ${FORMAT_STYLES.map(
+            ({ tag, label, face }) =>
+              `<button type="button" data-tag="${tag}" title="${label}" aria-label="${label}" aria-pressed="false">${face}</button>`,
+          ).join('')}
+          <span class="mamsb-format-sep" aria-hidden="true"></span>
+          <button type="button" data-action="link" title="Link" aria-label="Link" aria-pressed="false">${LINK_ICON}</button>
+          <button type="button" data-action="image" title="Image" aria-label="Image" aria-pressed="false">${IMAGE_ICON}</button>
+          <button type="button" data-tag="rainbow" title="Rainbow" aria-label="Rainbow" aria-pressed="false">${RAINBOW_ICON}</button>
+        </div>
+        <div class="mamsb-format-field" hidden>
+          <div class="mamsb-format-field-row">
+            <span class="mamsb-format-input"><input type="text" class="mamsb-format-address" autocomplete="off"
+              spellcheck="false" inputmode="url"></span>
+            <button type="button" class="mamsb-format-insert" data-action="insert">Insert</button>
+          </div>
+          <label class="mamsb-format-tick"><input type="checkbox" class="mamsb-format-full"> Link to full size</label>
+        </div>
+        <div class="mamsb-format-row">
+          <span class="mamsb-format-label">Colour</span>
+          <span class="mamsb-format-swatches">
+            ${FORMAT_COLOURS.map(
+              ([name, hex]) =>
+                `<button type="button" data-colour="${hex}" title="${name} (${hex})" aria-label="${name}"
+                  aria-pressed="false" style="--mamsb-swatch: ${hex}"></button>`,
+            ).join('')}
+          </span>
+          <span class="mamsb-format-input mamsb-format-hex">
+            <span class="mamsb-format-dot is-empty" aria-hidden="true"></span>
+            <input type="text" class="mamsb-format-hex-box" maxlength="7" placeholder="#hex" aria-label="Colour as a hex code"
+              autocomplete="off" spellcheck="false">
+          </span>
+        </div>
+        <div class="mamsb-format-row">
+          <span class="mamsb-format-label">Size</span>
+          <span class="mamsb-format-sizes">
+            ${FORMAT_SIZE_PX.map(
+              (px, index) =>
+                `<button type="button" data-size="${index + 1}" title="Size ${index + 1}" aria-label="Size ${index + 1}"
+                  aria-pressed="false" style="font-size: ${px}px !important">${index + 1}</button>`,
+            ).join('')}
+          </span>
+        </div>
+        <div class="mamsb-format-row">
+          <span class="mamsb-format-label">Font</span>
+          <select class="mamsb-format-font" aria-label="Font">
+            <option value="">Default</option>
+            ${FORMAT_FONTS.map((font) => `<option value="${font}" style="font-family: '${font}'">${font}</option>`).join('')}
+            <option value="other">Other…</option>
+          </select>
+          <span class="mamsb-format-input mamsb-format-font-other" hidden>
+            <input type="text" class="mamsb-format-font-name" placeholder="Font name" aria-label="Font name"
+              autocomplete="off" spellcheck="false" maxlength="40">
+          </span>
+        </div>
+        <div class="mamsb-format-foot">Select text, then pick a style. Pick it again to remove it.</div>`;
+      form.append(panel);
+      this.panel = panel;
+      this.parts = {
+        field: panel.querySelector('.mamsb-format-field'),
+        address: panel.querySelector('.mamsb-format-address'),
+        fullSize: panel.querySelector('.mamsb-format-full'),
+        link: panel.querySelector('[data-action="link"]'),
+        image: panel.querySelector('[data-action="image"]'),
+        hex: panel.querySelector('.mamsb-format-hex-box'),
+        dot: panel.querySelector('.mamsb-format-dot'),
+        font: panel.querySelector('.mamsb-format-font'),
+        fontName: panel.querySelector('.mamsb-format-font-name'),
+      };
+      this.wireUp();
+    },
+
+    wireUp() {
+      const { panel, button, input, parts } = this;
+      // Keep the focus (and the selection) in the message box while using the
+      // panel. Its text boxes and the font list still take the focus.
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => (panel.hidden ? this.open() : this.close({ backToInput: true })));
+      panel.addEventListener('mousedown', (event) => {
+        if (!event.target.closest('input, select, label')) event.preventDefault();
+      });
+      panel.addEventListener('click', (event) => this.onClick(event));
+      panel.addEventListener('keydown', (event) => this.onKey(event));
+
+      parts.hex.addEventListener('input', () => {
+        this.showDot();
+        if (!parts.hex.value.trim() || cleanHex(parts.hex.value)) this.markInvalid(parts.hex, false);
+      });
+      parts.hex.addEventListener('blur', (event) => this.commitHex({ focus: this.staysHere(event) }));
+      parts.fontName.addEventListener('input', () => {
+        const typed = parts.fontName.value.trim();
+        if (!typed || FONT_NAME.test(typed)) this.markInvalid(parts.fontName, false);
+      });
+      parts.fontName.addEventListener('blur', (event) => this.commitFontName({ focus: this.staysHere(event) }));
+      parts.font.addEventListener('change', () => this.onFontChoice());
+      parts.address.addEventListener('input', () => this.markInvalid(parts.address, false));
+
+      // Remember what's selected in the message box, and light up the buttons
+      // for it. Several of these fire for each keystroke or click.
+      const remember = () => {
+        if (document.activeElement !== input) return;
+        this.selection = [input.selectionStart, input.selectionEnd];
+        this.scheduleRefresh();
+      };
+      document.addEventListener('selectionchange', remember);
+      for (const type of ['select', 'keyup', 'mouseup', 'input', 'focus']) input.addEventListener(type, remember);
+
+      // Clicking elsewhere closes it; the message box and the preview don't
+      // count, so you can select text with the panel open.
+      document.addEventListener('click', (event) => {
+        if (panel.hidden || panel.contains(event.target) || button.contains(event.target)) return;
+        if (event.target.closest?.('#shbox_text, .mamsb-input-nick, .mamsb-preview')) return;
+        this.close();
+      });
+      // Esc while the focus is in the message box (the panel handles its own).
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || panel.hidden || event.defaultPrevented) return;
+        event.preventDefault(); // handled: don't also leave full-screen view
+        if (this.fieldMode) this.hideField();
+        else this.close({ backToInput: true });
+      });
+      // Resizing is handled by composer.update(), which places this panel too.
+    },
+
+    open() {
+      if (!this.panel || !settings.formatButton) return;
+      emojiPicker.close();
+      smiliePicker.close();
+      composer.closeMenu();
+      this.panel.hidden = false;
+      this.button.setAttribute('aria-expanded', 'true');
+      this.button.classList.add('is-open');
+      this.hideField();
+      this.refresh();
+      composer.update(); // also places the panel, above the preview
+    },
+
+    close({ backToInput = false } = {}) {
+      if (!this.panel || this.panel.hidden) return;
+      this.panel.hidden = true;
+      this.button.setAttribute('aria-expanded', 'false');
+      this.button.classList.remove('is-open');
+      this.hideField();
+      if (backToInput) this.input.focus({ preventScroll: true });
+      composer.update();
+    },
+
+    /**
+     * Above the message box, right-aligned like the pickers, above the preview
+     * if that's showing (or below both, if MaM's "Text and Smilies Entry: top"
+     * puts the box above the list). No taller than the room there.
+     */
+    place() {
+      if (!this.panel || this.panel.hidden) return;
+      const form = this.panel.parentElement;
+      const formBox = form.getBoundingClientRect();
+      const rootBox = this.root.getBoundingClientRect();
+      const below = messageBoxAboveList(this.root);
+      this.panel.classList.toggle('is-below', below);
+      const room = (below ? rootBox.bottom - formBox.bottom : formBox.top - rootBox.top) - composer.previewSpace - 8;
+      this.panel.style.setProperty('--sb-format-max-h', `${Math.round(Math.max(PICKER_MIN_HEIGHT, room))}px`);
+    },
+
+    /** The selection in the message box, or where it was when you left it (the end, if you haven't been in it). */
+    currentSelection() {
+      const input = this.input;
+      const length = input.value.length;
+      if (document.activeElement === input) return [input.selectionStart, input.selectionEnd];
+      if (!this.selection) return [length, length];
+      return [Math.min(this.selection[0], length), Math.min(this.selection[1], length)];
+    },
+
+    /** Change the message box with `makeEdit` (see wrapEdit) and select its result. */
+    apply(makeEdit, { focus = true } = {}) {
+      const input = this.input;
+      const value = input.value;
+      const [start, end] = this.currentSelection();
+      const edit = makeEdit(value, start, end);
+      if (!edit) return false;
+      const limit = input.maxLength > 0 ? input.maxLength : Infinity;
+      if (value.length - (edit.to - edit.from) + edit.text.length > limit) {
+        composer.flashCounter(); // wouldn't fit
+        return false;
+      }
+      if (value.slice(edit.from, edit.to) !== edit.text) {
+        replaceInMessageBox(input, edit.from, edit.to, edit.text, { focus });
+      }
+      if (focus) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(...edit.select);
+      }
+      this.selection = [...edit.select];
+      this.refresh();
+      return true;
+    },
+
+    onClick(event) {
+      const control = event.target.closest('button');
+      if (!control || !this.panel.contains(control)) return;
+      const { tag, colour, size, action } = control.dataset;
+      // Something typed in the hex or font name box and not yet applied is
+      // applied first, as clicking away from it would. A swatch replaces it.
+      if (colour) this.dropPending();
+      else this.commitPending();
+      if (tag) this.apply(styleEdit(tag));
+      else if (colour) this.apply(valueEdit('color', colour, { toggle: true }));
+      else if (size) this.apply(valueEdit('size', size, { toggle: true }));
+      else if (action === 'link') this.onLink();
+      else if (action === 'image') this.onImage();
+      else if (action === 'insert') this.insertAddress();
+    },
+
+    onKey(event) {
+      // Keys typed in the panel are the panel's: keep them from MaM's own
+      // handlers on the message box area.
+      event.stopPropagation();
+      const { parts } = this;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.dropPending(); // Esc cancels: don't apply it as the box loses focus
+        if (this.fieldMode) {
+          this.hideField();
+          this.input.focus({ preventScroll: true });
+        } else {
+          this.close({ backToInput: true });
+        }
+        return;
+      }
+      if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return;
+      event.preventDefault();
+      if (event.target === parts.hex) this.commitHex({ focus: true });
+      else if (event.target === parts.fontName) this.commitFontName({ focus: true });
+      else if (event.target === parts.address) this.insertAddress();
+    },
+
+    /** Leaving a text box for somewhere in the panel or the message box: fine to put the focus back in the box. */
+    staysHere(event) {
+      const next = event.relatedTarget;
+      return Boolean(next && (this.panel.contains(next) || next === this.input));
+    },
+
+    /** Forget anything typed in the hex or font name box that hasn't been applied. */
+    dropPending() {
+      this.hexCommitted = this.parts.hex.value;
+      this.fontCommitted = this.parts.fontName.value;
+    },
+
+    commitPending() {
+      if (document.activeElement === this.parts.hex) this.commitHex({ focus: true });
+      if (document.activeElement === this.parts.fontName) this.commitFontName({ focus: true });
+    },
+
+    /** Apply the hex box's colour. A code that isn't a colour gets a red outline and changes nothing. */
+    commitHex({ focus }) {
+      const { hex } = this.parts;
+      if (hex.value === this.hexCommitted) return;
+      const typed = hex.value.trim();
+      if (!typed) {
+        this.hexCommitted = hex.value;
+        return;
+      }
+      const colour = cleanHex(typed);
+      if (!colour) {
+        this.markInvalid(hex, true);
+        return;
+      }
+      this.hexCommitted = hex.value;
+      this.apply(valueEdit('color', colour), { focus });
+    },
+
+    commitFontName({ focus }) {
+      const { fontName } = this.parts;
+      if (fontName.value === this.fontCommitted) return;
+      const typed = fontName.value.trim();
+      if (!typed) {
+        this.fontCommitted = fontName.value;
+        return;
+      }
+      if (!FONT_NAME.test(typed)) {
+        this.markInvalid(fontName, true);
+        return;
+      }
+      this.fontCommitted = fontName.value;
+      this.apply(valueEdit('font', typed), { focus });
+    },
+
+    onFontChoice() {
+      const { font, fontName } = this.parts;
+      const other = fontName.parentElement;
+      if (font.value === 'other') {
+        other.hidden = false;
+        fontName.value = '';
+        this.fontCommitted = '';
+        this.markInvalid(fontName, false);
+        this.place();
+        fontName.focus({ preventScroll: true });
+        return;
+      }
+      other.hidden = true;
+      this.apply(valueEdit('font', font.value || null)); // Default takes the font off
+    },
+
+    markInvalid(box, invalid) {
+      box.parentElement.classList.toggle('is-invalid', invalid);
+      box.setAttribute('aria-invalid', String(invalid));
+    },
+
+    /** The dot in the hex box shows the colour typed, or is empty while it isn't one. */
+    showDot() {
+      const colour = cleanHex(this.parts.hex.value);
+      this.parts.dot.style.background = colour || '';
+      this.parts.dot.classList.toggle('is-empty', !colour);
+    },
+
+    /** Link: takes a link off, links a selected address, or asks for the address. */
+    onLink() {
+      const value = this.input.value;
+      const [start, end] = this.currentSelection();
+      const unlink = unwrapEdit(['url']);
+      if (unlink(value, start, end)) {
+        this.hideField();
+        this.apply(unlink);
+      } else if (URL_TEXT.test(value.slice(start, end))) {
+        this.hideField();
+        this.apply((text, from, to) => wrapEdit(text, from, to, '[url]', '[/url]'));
+      } else if (this.fieldMode === 'link') {
+        this.hideField();
+      } else {
+        this.showField('link', '');
+      }
+    },
+
+    /** Image: takes an image's tags off, or asks for its address (filled in if you'd selected one). */
+    onImage() {
+      const value = this.input.value;
+      const [start, end] = this.currentSelection();
+      const unimage = unwrapEdit(IMAGE_TAGS);
+      if (unimage(value, start, end)) {
+        this.hideField();
+        this.apply(unimage);
+      } else if (this.fieldMode === 'image') {
+        this.hideField();
+      } else {
+        const selected = value.slice(start, end);
+        this.showField('image', URL_TEXT.test(selected) ? selected : '');
+      }
+    },
+
+    showField(mode, address) {
+      const { field, address: box, fullSize, link, image } = this.parts;
+      this.fieldMode = mode;
+      this.fieldSelection = this.currentSelection();
+      field.hidden = false;
+      fullSize.parentElement.hidden = mode !== 'image';
+      const label = mode === 'link' ? 'Link address' : 'Image address';
+      box.placeholder = `${label}, https://…`;
+      box.setAttribute('aria-label', label);
+      box.value = address;
+      this.markInvalid(box, false);
+      link.setAttribute('aria-expanded', String(mode === 'link'));
+      image.setAttribute('aria-expanded', String(mode === 'image'));
+      this.place();
+      box.focus({ preventScroll: true });
+    },
+
+    hideField() {
+      if (!this.parts.field) return;
+      this.fieldMode = null;
+      this.parts.field.hidden = true;
+      this.parts.link.removeAttribute('aria-expanded');
+      this.parts.image.removeAttribute('aria-expanded');
+      this.place();
+    },
+
+    /**
+     * Link: the selected text becomes the link ([url=address]text[/url]), or
+     * with nothing selected, the address itself ([url]address[/url]). Image:
+     * replaces a selected address, otherwise goes after the selection.
+     */
+    insertAddress() {
+      const { address: box, fullSize } = this.parts;
+      const address = cleanAddress(box.value);
+      if (!address) {
+        this.markInvalid(box, true);
+        box.focus({ preventScroll: true });
+        return;
+      }
+      const mode = this.fieldMode;
+      const tag = fullSize.checked ? 'imgUrl' : 'img';
+      this.selection = this.fieldSelection;
+      this.hideField();
+      this.apply((value, start, end) => {
+        let text;
+        let from = start;
+        if (mode === 'link') {
+          if (start !== end) return wrapEdit(value, start, end, `[url=${address}]`, '[/url]');
+          text = `[url]${address}[/url]`;
+        } else {
+          text = `[${tag}]${address}[/${tag}]`;
+          if (!URL_TEXT.test(value.slice(start, end))) from = end;
+        }
+        const after = from + text.length;
+        return { from, to: end, text, select: [after, after] };
+      });
+    },
+
+    /** refresh(), at most once a frame. */
+    scheduleRefresh() {
+      if (this.refreshFrame || !this.panel || this.panel.hidden) return;
+      this.refreshFrame = requestAnimationFrame(() => {
+        this.refreshFrame = 0;
+        this.refresh();
+      });
+    },
+
+    /** Light up the buttons for the formatting the selection already has. */
+    refresh() {
+      if (!this.panel || this.panel.hidden) return;
+      const { panel, parts } = this;
+      const value = this.input.value;
+      const tags = bbTags(value);
+      const [start, end] = trimTags(tags, ...this.currentSelection());
+      const pairs = bbPairs(value, { tags });
+      const inside = (names) => enclosingPair(pairs, names, start, end);
+      const press = (control, on) => control.setAttribute('aria-pressed', String(Boolean(on)));
+
+      for (const control of panel.querySelectorAll('[data-tag]')) press(control, inside([control.dataset.tag]));
+      press(parts.link, inside(['url']));
+      press(parts.image, inside(IMAGE_TAGS));
+
+      const colour = inside(['color'])?.value.trim() ?? '';
+      const colourHex = cleanHex(colour);
+      for (const swatch of panel.querySelectorAll('[data-colour]')) press(swatch, swatch.dataset.colour === colourHex);
+      if (document.activeElement !== parts.hex) {
+        parts.hex.value = colour;
+        this.hexCommitted = colour;
+        this.markInvalid(parts.hex, false);
+      }
+      this.showDot();
+
+      const size = inside(['size'])?.value.trim();
+      for (const control of panel.querySelectorAll('[data-size]')) press(control, control.dataset.size === size);
+
+      if (document.activeElement !== parts.font && document.activeElement !== parts.fontName) {
+        const font = inside(['font'])?.value.trim() ?? '';
+        const known = FORMAT_FONTS.find((name) => name.toLowerCase() === font.toLowerCase());
+        parts.font.value = !font ? '' : (known ?? 'other');
+        parts.fontName.parentElement.hidden = !font || Boolean(known);
+        parts.fontName.value = font && !known ? font : '';
+        this.fontCommitted = parts.fontName.value;
+        this.markInvalid(parts.fontName, false);
+      }
+    },
+  };
+
+  // ---------------------------------------------------------------------------
+  // Around the message box: preview, character counter, mobile "+" menu
+  // ---------------------------------------------------------------------------
+  // The preview shows how the shout will look once it has formatting, or once
+  // it's too long to see in the box. It's drawn here from the text in the box
+  // (never as HTML). Pictures in [img] aren't loaded: the address could be any
+  // site, and you haven't sent the shout yet. Smilies are MaM's own pictures.
+  const NATIVE_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const PREVIEW_GAP = 4; // px between the preview and the message box area (the 4px in its CSS)
+
+  /** Is the message box above the list (MaM's "Text and Smilies Entry: top")? */
+  function messageBoxAboveList(root) {
+    const form = root.querySelector('#sbform');
+    const list = root.querySelector('#sbf');
+    if (!form || !list?.getClientRects().length) return false;
+    return form.getBoundingClientRect().top < list.getBoundingClientRect().top;
+  }
+
+  /** The message as MaM will show it, as a fragment of plain DOM nodes. */
+  function renderBBCode(text, smilies) {
+    const fragment = document.createDocumentFragment();
+    const tags = bbTags(text);
+    // MaM shows [img] tags round something that isn't an address as typed.
+    const pairs = bbPairs(text, { allowEmpty: false, tags }).filter(
+      (pair) => !IMAGE_TAGS.includes(pair.name) || URL_TEXT.test(text.slice(pair.open.end, pair.close.start).trim()),
+    );
+    const opens = new Map(pairs.map((pair) => [pair.open, pair]));
+    const closes = new Set(pairs.map((pair) => pair.close));
+    const stack = [fragment]; // the element text goes into, innermost last
+    const closers = []; // the closing tag for each element on the stack
+    let position = 0;
+    let skipTo = 0;
+    for (const tag of tags) {
+      if (tag.start < skipTo) continue; // inside an image's tags
+      const parent = stack.at(-1);
+      addPreviewText(parent, text, position, tag.start, smilies);
+      position = tag.end;
+      const pair = opens.get(tag);
+      if (pair && IMAGE_TAGS.includes(pair.name)) {
+        parent.append(previewChip('image'));
+        position = skipTo = pair.close.end;
+      } else if (pair) {
+        const element = previewElement(pair);
+        parent.append(element);
+        stack.push(element);
+        closers.push(pair.close);
+      } else if (closes.has(tag)) {
+        const level = closers.lastIndexOf(tag);
+        if (level !== -1) {
+          stack.length = level + 1;
+          closers.length = level;
+        }
+      } else if (tag.name === 'quote') {
+        parent.append(previewChip('quote'));
+      } else {
+        addPreviewText(parent, text, tag.start, tag.end, smilies); // not one MaM will use: shown as typed
+      }
+    }
+    addPreviewText(stack.at(-1), text, position, text.length, smilies);
+    return fragment;
+  }
+
+  function previewElement(pair) {
+    const value = pair.value?.trim() ?? '';
+    switch (pair.name) {
+      case 'rainbow': {
+        const span = document.createElement('span');
+        span.className = 'rainbow-text'; // MaM's own class for it
+        return span;
+      }
+      case 'color': {
+        const span = document.createElement('span');
+        span.style.color = cleanHex(value) || value;
+        return span;
+      }
+      case 'size': {
+        const font = document.createElement('font'); // MaM's own markup for sizes
+        font.size = value;
+        return font;
+      }
+      case 'font': {
+        const span = document.createElement('span');
+        span.style.fontFamily = `"${value.replace(/["\\]/g, '')}"`;
+        return span;
+      }
+      case 'url': {
+        const span = document.createElement('span');
+        span.className = 'mamsb-preview-link';
+        return span;
+      }
+      case 'ulink': {
+        // A mention: "uid;colour"
+        const span = document.createElement('span');
+        span.className = 'mamsb-preview-name';
+        const colour = cleanHex(value.split(';')[1] || '');
+        if (colour) span.style.color = colour;
+        return span;
+      }
+      default:
+        return document.createElement(pair.name); // b, i, u, s, sup, sub
+    }
+  }
+
+  function previewChip(label) {
+    const chip = document.createElement('span');
+    chip.className = 'mamsb-preview-chip';
+    chip.textContent = label;
+    return chip;
+  }
+
+  /** Plain text from…to, with smilies (codes with a space or the end on each side) and bare addresses. */
+  function addPreviewText(parent, text, from, to, smilies) {
+    if (from >= to) return;
+    let plain = '';
+    const flush = () => {
+      if (plain) parent.append(plain);
+      plain = '';
+    };
+    let offset = from;
+    for (const part of text.slice(from, to).split(/(\s+)/)) {
+      const start = offset;
+      offset += part.length;
+      if (!part || /^\s/.test(part)) {
+        plain += part;
+        continue;
+      }
+      const spaced = (start === 0 || /\s/.test(text[start - 1])) && (offset === text.length || /\s/.test(text[offset]));
+      const picture = spaced ? smilies.get(part) : null;
+      if (picture) {
+        flush();
+        const img = document.createElement('img');
+        img.className = 'mamsb-preview-smilie';
+        img.src = picture;
+        img.alt = part;
+        parent.append(img);
+      } else if (URL_TEXT.test(part)) {
+        flush();
+        const link = document.createElement('span');
+        link.className = 'mamsb-preview-link';
+        link.textContent = part;
+        parent.append(link);
+      } else {
+        plain += part;
+      }
+    }
+    flush();
+  }
+
+  const composer = {
+    COUNTER_FROM: 1100, // characters before the counter shows
+    MESSAGE_LIMIT: 1500, // MaM's limit, if the box doesn't say
+    FLASH_MS: 1500, // how long the counter shows after something didn't fit
+    root: null,
+    form: null,
+    input: null,
+    preview: null,
+    previewText: null,
+    counter: null,
+    moreButton: null,
+    moreMenu: null,
+    previewClosed: false, // × pressed: hidden until you send or clear the box
+    shownValue: null, // what the preview last drew
+    shownSmilies: -1,
+    smilieMap: new Map(), // code → picture, from MaM's Smilies tab
+    smiliesChanged: true, // MaM's Smilies tab has changed since smilieMap was read
+    smiliesAsked: false,
+    flashUntil: 0,
+    previewSpace: 0, // px the preview takes beside the message box area, gap included (0 when hidden)
+    frame: 0,
+    measure: null, // canvas, for measuring the text in the box
+    inputStyle: null, // the message box's computed style (live)
+
+    build(root) {
+      const form = root.querySelector('#sbform');
+      const send = form?.querySelector('#shout_send');
+      const input = root.querySelector('#shbox_text');
+      if (!send || !input || form.querySelector('.mamsb-preview')) return;
+      this.root = root;
+      this.form = form;
+      this.input = input;
+
+      const preview = document.createElement('div');
+      preview.className = 'mamsb-preview';
+      preview.setAttribute('role', 'region');
+      preview.setAttribute('aria-label', 'Preview of your shout');
+      preview.hidden = true;
+      preview.innerHTML = `
+        <div class="mamsb-preview-text"></div>
+        <button type="button" class="mamsb-preview-close" title="Hide the preview until you send" aria-label="Hide the preview">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+        </button>`;
+      form.append(preview);
+      this.preview = preview;
+      this.previewText = preview.querySelector('.mamsb-preview-text');
+      const close = preview.querySelector('.mamsb-preview-close');
+      close.addEventListener('mousedown', (event) => event.preventDefault()); // stay in the message box
+      close.addEventListener('click', () => {
+        this.previewClosed = true;
+        this.update();
+      });
+
+      const counter = document.createElement('div');
+      counter.className = 'mamsb-counter';
+      counter.hidden = true;
+      form.append(counter);
+      this.counter = counter;
+
+      this.buildMore(form, send);
+      this.watchValue(input);
+      const later = () => this.schedule();
+      input.addEventListener('input', later);
+      new ResizeObserver(later).observe(root);
+      window.addEventListener('resize', later);
+      // Smilie pictures for the preview arrive once MaM fills its Smilies tab.
+      const tab = root.querySelector('#smilies');
+      if (tab) {
+        new MutationObserver(() => {
+          this.smiliesChanged = true;
+          if (!preview.hidden) this.schedule();
+        }).observe(tab, { childList: true, subtree: true });
+      }
+      this.update();
+    },
+
+    /**
+     * MaM changes the box's text itself without an input event (sending
+     * empties it; @, quote and the name suggestions add to it), so notice
+     * those changes too.
+     */
+    watchValue(input) {
+      if (!NATIVE_VALUE?.set || Object.getOwnPropertyDescriptor(input, 'value')) return;
+      const owner = this;
+      Object.defineProperty(input, 'value', {
+        configurable: true,
+        enumerable: true,
+        get() {
+          return NATIVE_VALUE.get.call(this);
+        },
+        set(text) {
+          const before = NATIVE_VALUE.get.call(this);
+          NATIVE_VALUE.set.call(this, text);
+          queueMicrotask(() => owner.onValueSet(before));
+        },
+      });
+    },
+
+    onValueSet(before) {
+      if (before && !this.input.value) formatPanel.close(); // sent
+      formatPanel.selection = null;
+      this.update();
+      formatPanel.refresh();
+    },
+
+    /** Show the counter for a moment: something didn't fit. */
+    flashCounter() {
+      this.flashUntil = Date.now() + this.FLASH_MS;
+      this.update();
+      setTimeout(() => this.update(), this.FLASH_MS + 50);
+    },
+
+    /** update(), at most once a frame: typing and resizing fire often. */
+    schedule() {
+      if (this.frame) return;
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.update();
+      });
+    },
+
+    update() {
+      if (!this.preview) return;
+      const value = this.input.value;
+      if (!value) this.previewClosed = false;
+      this.updateCounter(value);
+      this.updatePreview(value);
+      formatPanel.place();
+    },
+
+    /** From COUNTER_FROM characters on (or for a moment, after something didn't fit); red at MaM's limit. */
+    updateCounter(value) {
+      const { input, form, counter, root } = this;
+      const limit = input.maxLength > 0 ? input.maxLength : this.MESSAGE_LIMIT;
+      const flashing = Date.now() < this.flashUntil;
+      const counting = value.length >= this.COUNTER_FROM || flashing;
+      counter.hidden = !counting;
+      root.classList.toggle('mamsb-counting', counting);
+      if (counting) {
+        const text = `${value.length.toLocaleString('en-GB')} / ${limit.toLocaleString('en-GB')}`;
+        if (counter.textContent !== text) counter.textContent = text;
+        counter.classList.toggle('is-full', flashing || value.length >= limit);
+        const send = form.querySelector('#shout_send');
+        if (send) {
+          const right = form.getBoundingClientRect().right - send.getBoundingClientRect().right;
+          counter.style.setProperty('--sb-counter-right', `${Math.round(right)}px`);
+        }
+      }
+    },
+
+    /** Shown for formatting or text too long for the box; steps aside while the emoji or smilies picker is open. */
+    updatePreview(value) {
+      const { form, preview } = this;
+      const pickerOpen = [emojiPicker, smiliePicker].some((picker) => picker.panel && !picker.panel.hidden);
+      const show =
+        settings.formatPreview &&
+        Boolean(value) &&
+        !this.previewClosed &&
+        !pickerOpen &&
+        (hasFormatting(value) || this.overflows());
+      if (show) {
+        const smilies = this.smilies(value);
+        if (value !== this.shownValue || smilies.size !== this.shownSmilies) {
+          this.previewText.replaceChildren(renderBBCode(value, smilies));
+          applyColours(this.previewText); // the same colour fixes as the shouts
+          this.previewText.scrollTop = this.previewText.scrollHeight; // the end, where you're typing
+          this.shownValue = value;
+          this.shownSmilies = smilies.size;
+        }
+        preview.hidden = false;
+        this.placePreview();
+      } else {
+        preview.hidden = true;
+      }
+      const space = show ? preview.offsetHeight + PREVIEW_GAP : 0;
+      if (space !== this.previewSpace) {
+        this.previewSpace = space;
+        // The panels above the box move clear of it (CSS), and so does the Latest button.
+        form.style.setProperty('--sb-preview-space', `${space}px`);
+        latestPill.schedule();
+      }
+    },
+
+    /** Is the text wider than the box can show? */
+    overflows() {
+      const input = this.input;
+      try {
+        this.measure ??= document.createElement('canvas').getContext('2d');
+        this.inputStyle ??= getComputedStyle(input);
+        const style = this.inputStyle;
+        this.measure.font = style.font || `${style.fontSize} ${style.fontFamily}`;
+        const room = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+        return this.measure.measureText(input.value).width > room;
+      } catch {
+        return input.scrollWidth > input.clientWidth + 1;
+      }
+    },
+
+    /**
+     * MaM's smilie codes and pictures, from its Smilies tab. MaM fills that tab
+     * the first time it's needed: if a smilie may be in the message, ask for it
+     * once (as opening the SMILIES picker does).
+     */
+    smilies(value) {
+      if (this.smiliesChanged) {
+        this.smiliesChanged = false;
+        this.smilieMap = new Map();
+        for (const source of this.root.querySelectorAll('#smilies img[data-ssps]')) {
+          if (!this.smilieMap.has(source.dataset.ssps)) this.smilieMap.set(source.dataset.ssps, source.getAttribute('src'));
+        }
+      }
+      if (!this.smilieMap.size && !this.smiliesAsked && /(^|\s)[:;]\S/.test(value) && smiliePicker.root) {
+        this.smiliesAsked = true;
+        smiliePicker.requestLoad();
+      }
+      return this.smilieMap;
+    },
+
+    /** As wide as the message box (from your name, if it's shown), on the list side of it. */
+    placePreview() {
+      const formBox = this.form.getBoundingClientRect();
+      const nick = this.form.querySelector('.mamsb-input-nick');
+      const first = nick?.getClientRects().length ? nick : this.input;
+      const left = first.getBoundingClientRect().left - formBox.left;
+      const right = this.input.getBoundingClientRect().right - formBox.left;
+      this.preview.style.setProperty('--sb-preview-left', `${Math.round(left)}px`);
+      this.preview.style.setProperty('--sb-preview-width', `${Math.round(right - left)}px`);
+      this.preview.classList.toggle('is-below', messageBoxAboveList(this.root));
+    },
+
+    /** How much of the list the preview covers, at its top and bottom (px). */
+    coveredList() {
+      const space = this.previewSpace;
+      return this.preview?.classList.contains('is-below') ? { top: space, bottom: 0 } : { top: 0, bottom: space };
+    },
+
+    // ---- Mobile view: "+" in place of two or three of the box's buttons ----
+    buildMore(form, send) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mamsb-more-btn';
+      button.title = 'Formatting, smilies and emoji';
+      button.setAttribute('aria-label', 'Formatting, smilies and emoji');
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
+      send.before(button);
+      this.moreButton = button;
+
+      const menu = document.createElement('div');
+      menu.className = 'mamsb-more-menu';
+      menu.setAttribute('role', 'menu');
+      menu.hidden = true;
+      form.append(menu);
+      this.moreMenu = menu;
+
+      button.addEventListener('click', () => (menu.hidden ? this.openMenu() : this.closeMenu()));
+      menu.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-open]');
+        if (!item) return;
+        this.closeMenu();
+        const picker = { format: formatPanel, smilies: smiliePicker, emoji: emojiPicker }[item.dataset.open];
+        // After this click has finished, or the picker would take it for a click outside itself.
+        setTimeout(() => picker.open(), 0);
+      });
+      document.addEventListener('click', (event) => {
+        if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) this.closeMenu();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || menu.hidden || event.defaultPrevented) return;
+        event.preventDefault();
+        this.closeMenu();
+      });
+    },
+
+    openMenu() {
+      emojiPicker.close();
+      smiliePicker.close();
+      formatPanel.close();
+      const items = [];
+      if (settings.formatButton) items.push(['format', '<span class="mamsb-more-icon mamsb-more-aa">Aa</span>', 'Formatting']);
+      if (settings.smiliesButton) {
+        items.push(['smilies', '<span class="mamsb-more-icon"><span class="mamsb-smilies-chip">:-)</span></span>', 'Smilies']);
+      }
+      if (settings.emojiPicker) {
+        items.push([
+          'emoji',
+          `<span class="mamsb-more-icon">${EMOJI_ICON}</span>`,
+          'Emoji',
+        ]);
+      }
+      this.moreMenu.innerHTML = items
+        .map(([key, icon, label]) => `<button type="button" role="menuitem" data-open="${key}">${icon}<span>${label}</span></button>`)
+        .join('');
+      this.moreMenu.classList.toggle('is-below', messageBoxAboveList(this.root));
+      this.moreMenu.hidden = false;
+      this.moreButton.setAttribute('aria-expanded', 'true');
+      this.moreButton.classList.add('is-open');
+    },
+
+    closeMenu() {
+      if (!this.moreMenu || this.moreMenu.hidden) return;
+      this.moreMenu.hidden = true;
+      this.moreButton.setAttribute('aria-expanded', 'false');
+      this.moreButton.classList.remove('is-open');
     },
   };
 
@@ -5032,9 +6884,11 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const offsetY = parent.scrollTop - parent.clientTop - parentBox.top;
       const left = listBox.right - this.INSET - this.SCROLLBAR - this.pill.offsetWidth + offsetX;
       const height = this.pill.offsetHeight;
-      // Kept inside the list, even when only a sliver of it is on screen.
-      const highest = listBox.top + this.INSET;
-      const lowest = listBox.bottom - this.INSET - height;
+      // Kept inside the list, even when only a sliver of it is on screen, and
+      // clear of the formatting preview where it floats over the list.
+      const covered = composer.coveredList();
+      const highest = listBox.top + covered.top + this.INSET;
+      const lowest = listBox.bottom - covered.bottom - this.INSET - height;
       const top = up
         ? clamp(Math.max(listBox.top, 0) + this.INSET, highest, lowest) + offsetY
         : clamp(Math.min(listBox.bottom, window.innerHeight) - this.INSET - height, highest, lowest) + offsetY;

@@ -1,6 +1,6 @@
 # 💬 MaM Shoutbox Modern Redesign
 
-![Version](https://img.shields.io/badge/version-1.6.0-4475e9) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)
+![Version](https://img.shields.io/badge/version-1.7.0-4475e9) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)
 
 A clean, modern dark chat view for the MaM shoutbox.
 
@@ -30,6 +30,7 @@ Works on current Chrome, Edge, Firefox and Safari. Mobile view has been tested o
 - **Edited shouts** are marked "(edited)". Hover over it to see when (tap it on a phone).
 - **Clickable replies:** quotes are shown as a reply line above the shout. Click it to jump to the original shout, which briefly lights up.
 - **Highlights:** shouts that mention your username (or any words you choose) get a red tint, including replies to you.
+- **Formatting:** an **Aa** button in the message box opens buttons for MaM's BBCode: bold, italic, underline, strikethrough, superscript, subscript, rainbow, colours (8 swatches or any hex code), sizes 1–6, fonts, links and images. Select text and pick a style to wrap it in the tag; pick it again to take it off, even from part of the text. Buttons for the formatting your selection already has are lit, and Ctrl/⌘+Z undoes any change. A preview just above the box shows how your shout will look whenever it has formatting or is too long to see in the box (× hides it until you send). From 1,100 characters, a counter shows how close you are to MaM's 1,500 limit.
 - **Emoji picker:** a ☺ button next to **Shout** opens a searchable list of emoji, with skin tones. Search by name or keyword ("happy", "thumbs"), use the arrow keys and Enter, and Shift-click or Shift+Enter to add several. It only lists emoji your device can show, and everything it needs is built into the script, so it loads nothing.
 - **Smilies picker:** a **SMILIES** button next to the emoji button opens a searchable grid of MaM's smilies, in place of the Smilies tab. Search any part of a code ("love" finds `:love073:`), use the arrow keys and Enter, and Shift-click or Shift+Enter to add several. The spaces MaM needs around a smilie are added for you. It shows MaM's own smilie images, the same ones the Smilies tab uses. Turn it off in Settings to get the Smilies tab back.
 - **Tidy suggestions:** typing `@name` or `:smilie` shows MaM's suggestions in a compact list just above the message box (or edit box), kept inside the shoutbox. Smilies are shown at a readable size next to their code, and names are in their class colour when they have a shout on screen.
@@ -47,6 +48,7 @@ Works on current Chrome, Edge, Firefox and Safari. Mobile view has been tested o
   - A *📱 Mobile view* button opens the shoutbox full screen with a touch-friendly layout: larger text, name and time above each message, and a message box that stays above the on-screen keyboard.
   - Tap a shout to show its buttons and the member's rank and title, and tap a time to see it in full.
   - If you pinch-zoom in by mistake, a *Reset zoom* button brings you back.
+  - The Aa, SMILIES and emoji buttons fold into one **+** button, leaving room to type.
   - The normal page is fitted to your screen when it loads.
 - **Works with your MaM settings:** supports newest-at-top or newest-at-bottom order, country flags on or off, and the message box at the top or bottom.
 
@@ -56,9 +58,10 @@ Click **⚙ Settings** at the right of the shoutbox tab bar. Settings are saved 
 
 | Section | Options |
 | --- | --- |
-| **Messages** | Shoutbox height: fit to window, MaM default, or custom (desktop only), mark where older shouts were loaded, hide seconds, "Today" / "Yesterday" dates, shade every other shout (with strength slider), outline the shout under the mouse, MaM's ⋮ menu in place of the ✉ / ✎ buttons (staff always have it). |
-| **Names** | Country flags (also needs flags on in your MaM preferences), rank and donor icons, fix hard-to-read name colours, keep coloured backgrounds behind names, name column width. |
-| **Message Box & Full Screen** | Show your name in the box, emoji button, smilies button (replaces the Smilies tab), Esc leaves full screen, Mobile view (on touch screens / always / never). |
+| **Shouts** | Shoutbox height: fit to window, MaM default, or custom (desktop only), shade every other shout (a slider from Off to 6%), outline the shout under the mouse, divider after Load Older, MaM's ⋮ menu in place of the ✉ / ✎ buttons (staff always have it). |
+| **Names & Times** | Country flags (also needs flags on in your MaM preferences), rank & donor icons, fix hard-to-read name colours, coloured name backgrounds, name column width, hide seconds, "Today" / "Yesterday" dates. |
+| **Message Box** | Your name in the box, the buttons in the box (Aa, Smilies, Emoji: switch each on or off; Smilies replaces the Smilies tab), formatting preview. |
+| **Full Screen** | Esc leaves full screen, Mobile view (on touch screens / always / never). |
 | **Highlights** | Words that highlight a shout. Your username is added for you, and you can remove it. |
 
 ## Reporting problems
