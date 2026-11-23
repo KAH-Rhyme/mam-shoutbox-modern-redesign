@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         MaM Shoutbox Modern Redesign
 // @namespace    https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
-// @version      1.8.0
-// @description  Restyles the MyAnonamouse shoutbox as a clean, modern dark chat view.
+// @version      1.9.0
+// @description  Restyles the MyAnonamouse shoutbox as a clean, modern chat view, dark or light.
 // @author       KAH-Rhyme
 // @license      MIT
 // @homepageURL  https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
@@ -25,6 +25,8 @@
   // They're saved in this browser (localStorage) and survive page loads.
   // ---------------------------------------------------------------------------
   const DEFAULTS = {
+    /** 'auto' = dark or light to match your MaM theme, 'dark', or 'light'. */
+    theme: 'auto',
     /**
      * Height of the message list (desktop only): 'window' = as tall as the
      * window allows, leaving FILL_MARGIN px above and below the whole
@@ -50,11 +52,11 @@
      * colour is used for the name text instead.
      */
     nickBackgrounds: true,
-    /** Give every other shout a slightly lighter background. */
+    /** Give every other shout a slightly different shade (lighter in dark, darker in light). */
     zebraRows: true,
     /**
-     * How much lighter the alternate rows are, in % white. Kept between the
-     * plain rows (0%) and the hover shade (HOVER_SHADE).
+     * How strong that shade is, in % white (dark theme) or black (light theme).
+     * Kept between the plain rows (0%) and the hover shade (HOVER_SHADE).
      */
     zebraStrength: 3,
     /** Draw a thin outline around the shout under the mouse. */
@@ -106,13 +108,15 @@
   };
   const STORAGE_KEY = 'mamsb-settings';
 
-  // Row shades (% white over the background): plain rows 0, alternate rows
-  // zebraStrength, hovered rows HOVER_SHADE. The slider's lowest shade is 0.5%
-  // (below that is Off), and it stays 1% below the hover shade.
+  // Row shades (% white over the background, or black in the light theme):
+  // plain rows 0, alternate rows zebraStrength, hovered rows HOVER_SHADE. The
+  // slider's lowest shade is 0.5% (below that is Off), and it stays 1% below
+  // the hover shade.
   const HOVER_SHADE = 7;
   const ZEBRA_MIN = 0.5;
   const ZEBRA_MAX = HOVER_SHADE - 1;
 
+  const THEME_CHOICES = ['auto', 'dark', 'light'];
   const MOBILE_VIEW_CHOICES = ['auto', 'always', 'never'];
   const INPUT_NICK_CHOICES = ['auto', 'always', 'never'];
 
@@ -155,6 +159,7 @@
       out.listHeight = saved.fillHeight ? 'window' : 'mam';
     }
     if (!LIST_HEIGHT_CHOICES.includes(out.listHeight)) out.listHeight = DEFAULTS.listHeight;
+    if (!THEME_CHOICES.includes(out.theme)) out.theme = DEFAULTS.theme;
     // Before 1.8.0 this was a checkbox. Ticked was the default, so it becomes
     // Auto: unchanged on desktop, hidden in mobile view.
     if (typeof saved.showInputNick === 'boolean') out.showInputNick = saved.showInputNick ? 'auto' : 'never';
@@ -193,8 +198,15 @@
     saveSettings();
   }
 
-  // Theme colours (palette and general UI feel based on https://github.com/tetrahydroc/thchat, MIT, © tetrahydroc and contributors)
-  const BG_RGB = [31, 31, 35]; // hsla(240, 6%, 13%) — used for contrast checks
+  // Theme colours (dark palette and general UI feel based on https://github.com/tetrahydroc/thchat, MIT, © tetrahydroc and contributors)
+  // The colours name colours are checked against, per theme: the message list
+  // (--sb-bg-primary), panels such as the suggestion lists and the formatting
+  // preview (--sb-bg-secondary), and the text a name on a coloured background
+  // gets when MaM gives it none (--sb-text).
+  const THEME_RGB = {
+    dark: { list: [31, 31, 35], panel: [38, 38, 44], text: [232, 232, 232] },
+    light: { list: [255, 255, 255], panel: [245, 245, 247], text: [25, 25, 31] },
+  };
 
   const CSS = `
 /* Colours and fonts, also used by MaM's suggestion lists (@ names, : smilies),
@@ -212,12 +224,46 @@
   --sb-border: hsl(240 5% 26%);
   --sb-danger: #e5484d; /* invalid input, counter at the limit */
   --sb-own: #30a46c; /* the bar on your own shouts: no MaM class or tag colour is green */
+  --sb-shade: 255 255 255; /* row shading and hover: white over the dark theme */
+  --sb-outline: rgb(255 255 255 / 0.18); /* outline on the shout under the mouse */
+  --sb-mention-bg: rgba(233, 69, 96, 0.1);
+  --sb-jump: rgba(99, 102, 241, 0.35); /* flash on the shout a reply jumped to */
+  --sb-action: rgb(216, 185, 127); /* /me shouts */
+  --sb-warn: #fbbf24;
+  --sb-shadow: rgba(0, 0, 0, 0.4);
+  --sb-shadow-strong: rgba(0, 0, 0, 0.5);
+  --sb-scheme: dark; /* the browser's own controls (lists, scrollbars) */
   /* "Twemoji Mozilla" is only for emoji the fonts before it don't have: so
      Firefox on Windows shows flags in shouts, not letter pairs. */
   --sb-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Twemoji Mozilla", sans-serif;
   /* Firefox's own Twemoji Mozilla comes before Windows' Segoe UI Emoji, which
      has no flags (it draws them as letter pairs). Other browsers can't use it. */
   --sb-emoji-font: "Apple Color Emoji", "Twemoji Mozilla", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; /* = EMOJI_FONT */
+}
+/* Light theme: set on <html>, so the suggestion lists get it too. Keep
+   THEME_RGB.light in step with the first three. */
+html.mamsb-light #shoutbox.mamsb,
+html.mamsb-light .ui-autocomplete.mamsb-ac {
+  --sb-bg-primary: #fff;
+  --sb-bg-secondary: hsl(240 9% 96.5%);
+  --sb-bg-tertiary: hsl(240 7% 90%);
+  --sb-text: hsl(240 10% 11%);
+  --sb-text-secondary: hsl(240 5% 38%);
+  --sb-text-muted: hsl(240 4% 44%);
+  --sb-accent: hsl(222 72% 48%);
+  --sb-accent-hover: hsl(222 80% 40%);
+  --sb-border: hsl(240 6% 85%);
+  --sb-danger: #cd2b31;
+  --sb-own: #26915a;
+  --sb-shade: 0 0 0;
+  --sb-outline: rgb(0 0 0 / 0.16);
+  --sb-mention-bg: rgba(229, 72, 77, 0.1);
+  --sb-jump: rgba(99, 102, 241, 0.25);
+  --sb-action: #8a6116;
+  --sb-warn: #8a5a00;
+  --sb-shadow: rgba(20, 20, 30, 0.14);
+  --sb-shadow-strong: rgba(20, 20, 30, 0.18);
+  --sb-scheme: light;
 }
 #shoutbox.mamsb {
   --sb-nick-w: 130px;
@@ -325,8 +371,8 @@
   background: var(--sb-bg-secondary);
   border: 1px solid var(--sb-border);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  color: var(--sb-text);
+  box-shadow: 0 4px 16px var(--sb-shadow);
+  color: var(--sb-text) !important;
   font-family: var(--sb-font);
   font-size: 13px;
   font-weight: 400;
@@ -375,6 +421,11 @@
   cursor: pointer;
 }
 #shoutbox.mamsb .mamsb-settings-panel label:hover { background: var(--sb-bg-tertiary); }
+/* MaM's theme colours the option text itself (dark text on its light theme,
+   light on dark), which only matched while the shoutbox followed MaM. */
+#shoutbox.mamsb .mamsb-settings-panel :is(label, label > span:has(> small), .mamsb-settings-wrap > span, .mamsb-settings-chips > span) {
+  color: var(--sb-text) !important;
+}
 #shoutbox.mamsb .mamsb-settings-panel input[type="checkbox"],
 #shoutbox.mamsb .mamsb-settings-panel input[type="range"] {
   margin: 0;
@@ -484,7 +535,7 @@
   color: var(--sb-text) !important;
   border: 1px solid var(--sb-border) !important;
   border-radius: 4px;
-  color-scheme: dark;
+  color-scheme: var(--sb-scheme);
   font-family: var(--sb-font) !important;
   font-size: 13px !important;
   font-variant-numeric: tabular-nums;
@@ -536,6 +587,19 @@
    display: none.) Once the list is full this changes nothing. */
 #shoutbox.mamsb.mamsb-oldest-first > #sbf { display: flex; flex-direction: column; }
 #shoutbox.mamsb.mamsb-oldest-first > #sbf > .blockBodyCon { flex: none; margin-top: auto !important; }
+/* While the formatting preview is showing, the list's visible area stops short
+   of it, so it never hides a shout: a transparent edge as tall as the preview,
+   inside the list's own height (border-box), so nothing else on the page moves.
+   On the list's bottom edge, or its top when the message box is above the
+   list. Set by composer.makeRoomForPreview(). */
+#shoutbox.mamsb > #sbf.mamsb-preview-room {
+  box-sizing: border-box !important;
+  border-bottom: var(--sb-preview-room) solid transparent !important;
+}
+#shoutbox.mamsb > #sbf.mamsb-preview-room.is-top {
+  border-top: var(--sb-preview-room) solid transparent !important;
+  border-bottom: 0 !important;
+}
 #shoutbox.mamsb .sbf::-webkit-scrollbar { width: 8px; }
 #shoutbox.mamsb .sbf::-webkit-scrollbar-track { background: var(--sb-bg-primary); }
 #shoutbox.mamsb .sbf::-webkit-scrollbar-thumb { background: var(--sb-border); border-radius: 4px; }
@@ -628,28 +692,28 @@
    stripe, so shouts arriving or being removed never make the others swap.
    :where() keeps the stripe rule's specificity equal to the hover rule, so hover wins by order. */
 #shoutbox.mamsb.mamsb-zebra .mamsb-msg:where(.mamsb-alt) {
-  background: rgba(255, 255, 255, var(--sb-zebra, 0.03)) !important;
+  background: rgb(var(--sb-shade) / var(--sb-zebra, 0.03)) !important;
 }
 /* Hover effects are for mice; mobile view uses taps instead (.mamsb-tapped).
    :where() keeps these rules' specificity unchanged. */
-#shoutbox.mamsb:where(:not(.mamsb-mobile)) .mamsb-msg:hover { background: rgba(255, 255, 255, var(--sb-hover)) !important; }
+#shoutbox.mamsb:where(:not(.mamsb-mobile)) .mamsb-msg:hover { background: rgb(var(--sb-shade) / var(--sb-hover)) !important; }
 /* Optional hover outline. An inset shadow rather than a border, so nothing shifts. */
 #shoutbox.mamsb.mamsb-hover-outline:where(:not(.mamsb-mobile)) .mamsb-msg:hover {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px var(--sb-outline);
 }
 /* Your own shouts: a bar down the left edge. Also an inset shadow, so it's
    combined with the hover outline rather than replaced by it. */
 #shoutbox.mamsb.mamsb-mark-own .mamsb-msg.mamsb-own { box-shadow: inset 3px 0 0 var(--sb-own); }
 #shoutbox.mamsb.mamsb-mark-own.mamsb-hover-outline:where(:not(.mamsb-mobile)) .mamsb-msg.mamsb-own:hover {
-  box-shadow: inset 3px 0 0 var(--sb-own), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow: inset 3px 0 0 var(--sb-own), inset 0 0 0 1px var(--sb-outline);
 }
-#shoutbox.mamsb .mamsb-msg.mamsb-mention { background: rgba(233, 69, 96, 0.1) !important; }
+#shoutbox.mamsb .mamsb-msg.mamsb-mention { background: var(--sb-mention-bg) !important; }
 /* Flash on the shout a reply jumped to. Done with an inset shadow because the
    row backgrounds above are !important, which animations can't override. */
 #shoutbox.mamsb .mamsb-msg.mamsb-jumped { animation: mamsb-jump 2.2s ease-out; }
 @keyframes mamsb-jump {
-  0%, 25% { box-shadow: inset 0 0 0 9999px rgba(99, 102, 241, 0.35), inset 3px 0 0 var(--sb-accent); }
-  100% { box-shadow: inset 0 0 0 9999px rgba(99, 102, 241, 0), inset 3px 0 0 transparent; }
+  0%, 25% { box-shadow: inset 0 0 0 9999px var(--sb-jump), inset 3px 0 0 var(--sb-accent); }
+  100% { box-shadow: inset 0 0 0 9999px transparent, inset 3px 0 0 transparent; }
 }
 
 #shoutbox.mamsb .mamsb-msg > .ts {
@@ -742,10 +806,10 @@
   padding-right: 10px;
   text-align: right;
   font-weight: 600;
-  color: rgb(216, 185, 127);
+  color: var(--sb-action);
 }
 #shoutbox.mamsb .mamsb-msg.action > .mamsb-body {
-  color: rgb(216, 185, 127) !important;
+  color: var(--sb-action) !important;
   font-style: italic;
 }
 #shoutbox.mamsb .mamsb-body > .mamsb-nick { text-decoration: none !important; }
@@ -846,7 +910,7 @@
 /* Without a mouse, tap a shout to show its buttons (as in mobile view). */
 @media (hover: none) {
   #shoutbox.mamsb:where(:not(.mamsb-mobile)) .mamsb-msg.mamsb-tapped {
-    background: rgba(255, 255, 255, var(--sb-hover)) !important;
+    background: rgb(var(--sb-shade) / var(--sb-hover)) !important;
   }
   #shoutbox.mamsb:where(:not(.mamsb-mobile)) .mamsb-msg.mamsb-tapped > :is(.sbAt, .sbNewQuote, .sb_menu, .mamsb-pm, .mamsb-edit) {
     opacity: 1;
@@ -1080,7 +1144,7 @@
   background: var(--sb-bg-secondary);
   border: 1px solid var(--sb-border);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px var(--sb-shadow);
   color: var(--sb-text);
   font-family: var(--sb-font);
   font-size: 13px;
@@ -1332,7 +1396,7 @@
 #shoutbox.mamsb .mamsb-format-panel {
   position: absolute;
   right: 16px;
-  bottom: calc(100% + 4px + var(--sb-preview-space, 0px));
+  bottom: calc(100% + 4px);
   z-index: 1001;
   box-sizing: border-box;
   width: min(360px, calc(100vw - 32px));
@@ -1343,7 +1407,7 @@
   background: var(--sb-bg-secondary);
   border: 1px solid var(--sb-border);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px var(--sb-shadow);
   color: var(--sb-text);
   font-family: var(--sb-font);
   font-size: 13px;
@@ -1353,7 +1417,7 @@
   cursor: default;
 }
 /* MaM's "Text and Smilies Entry: top": the message box is above the list */
-#shoutbox.mamsb .mamsb-format-panel.is-below { top: calc(100% + 4px + var(--sb-preview-space, 0px)); bottom: auto; }
+#shoutbox.mamsb .mamsb-format-panel.is-below { top: calc(100% + 4px); bottom: auto; }
 #shoutbox.mamsb .mamsb-format-panel[hidden],
 #shoutbox.mamsb .mamsb-format-panel [hidden] { display: none !important; }
 #shoutbox.mamsb .mamsb-format-panel button {
@@ -1421,6 +1485,7 @@
   gap: 6px;
   margin-top: 10px;
 }
+#shoutbox.mamsb .mamsb-format-row[hidden] { display: none; } /* the Font row, while FONT_TAG_WORKS is false */
 #shoutbox.mamsb .mamsb-format-label {
   flex: none;
   width: 40px;
@@ -1545,7 +1610,7 @@
   background: var(--sb-bg-secondary);
   border: 1px solid var(--sb-border);
   border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px var(--sb-shadow);
   color: var(--sb-text);
   font-family: var(--sb-font);
   font-size: 14px;
@@ -1570,6 +1635,9 @@
 #shoutbox.mamsb .mamsb-preview-text img { vertical-align: middle; max-height: 40px; }
 #shoutbox.mamsb .mamsb-preview .mamsb-preview-link { color: var(--sb-accent); }
 #shoutbox.mamsb .mamsb-preview .mamsb-preview-name { font-weight: 500; }
+/* "/me" actions, as in the shouts: the sender's name, then the text in the /me colour */
+#shoutbox.mamsb .mamsb-preview-text.is-action { color: var(--sb-action); font-style: italic; }
+#shoutbox.mamsb .mamsb-preview-sender { font-style: normal; }
 #shoutbox.mamsb .mamsb-preview .rainbow-text {
   background-image: linear-gradient(to left, violet, rgb(144, 0, 192), rgb(0, 0, 255), green, yellow, orange, red);
   -webkit-background-clip: text;
@@ -1675,7 +1743,7 @@
   color: var(--sb-text) !important;
   border: 1px solid var(--sb-border) !important;
   border-radius: 4px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: 0 4px 16px var(--sb-shadow) !important;
   font-family: var(--sb-font) !important;
   font-size: 13px !important;
   line-height: 1.4;
@@ -1747,7 +1815,7 @@
   color: var(--sb-text) !important;
   border: 1px solid var(--sb-border);
   border-radius: 6px;
-  box-shadow: 0 10px 15px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 15px var(--sb-shadow);
 }
 #shoutbox.mamsb #sbEditOverlay textarea {
   background: var(--sb-bg-primary) !important;
@@ -1777,7 +1845,7 @@
   padding: 6px 12px;
   background: rgba(251, 191, 36, 0.12);
   border-bottom: 1px solid rgba(251, 191, 36, 0.4);
-  color: #fbbf24;
+  color: var(--sb-warn);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -2066,7 +2134,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   color: var(--sb-text) !important;
   border: 1px solid var(--sb-border) !important;
   border-radius: 4px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: 0 4px 16px var(--sb-shadow) !important;
   font-family: var(--sb-font) !important;
   font-size: 14px !important;
   line-height: 1.4 !important;
@@ -2149,7 +2217,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   background: var(--sb-bg-tertiary) !important;
   border: 1px solid var(--sb-border) !important;
   border-radius: 999px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px var(--sb-shadow-strong);
   color: var(--sb-text) !important;
   font-family: var(--sb-font) !important;
   font-size: 14px !important;
@@ -2189,7 +2257,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   color: var(--sb-text) !important;
   border: 1px solid var(--sb-border) !important;
   border-radius: 999px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px var(--sb-shadow-strong);
   font-family: var(--sb-font) !important;
   font-size: 13px !important;
   font-weight: 600 !important;
@@ -2284,7 +2352,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 #shoutbox.mamsb.mamsb-mobile .mamsb-body::before { display: none; } /* no hover buttons to keep clear of */
 
 /* Tap a shout to show its buttons (larger, for fingers) */
-#shoutbox.mamsb.mamsb-mobile .mamsb-msg.mamsb-tapped { background: rgba(255, 255, 255, var(--sb-hover)) !important; }
+#shoutbox.mamsb.mamsb-mobile .mamsb-msg.mamsb-tapped { background: rgb(var(--sb-shade) / var(--sb-hover)) !important; }
 #shoutbox.mamsb.mamsb-mobile .mamsb-msg > :is(.sbAt, .sbNewQuote, .sb_menu, .mamsb-pm, .mamsb-edit) {
   top: 8px; /* level with the name line */
   height: 32px;
@@ -2324,7 +2392,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   width: auto;
   border-width: 1px 0 0;
   border-radius: 8px 8px 0 0;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 -4px 16px var(--sb-shadow);
   animation: mamsb-emoji-sheet 0.15s ease-out;
 }
 #shoutbox.mamsb.mamsb-mobile .mamsb-emoji-picker.is-below {
@@ -2366,17 +2434,17 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 #shoutbox.mamsb.mamsb-mobile .mamsb-format-panel {
   left: 0;
   right: 0;
-  bottom: calc(100% + var(--sb-preview-space, 0px));
+  bottom: 100%;
   width: auto;
   padding: 12px 12px 0;
   border-width: 1px 0 0;
   border-radius: 8px 8px 0 0;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 -4px 16px var(--sb-shadow);
   font-size: 15px;
   animation: mamsb-emoji-sheet 0.15s ease-out;
 }
 #shoutbox.mamsb.mamsb-mobile .mamsb-format-panel.is-below {
-  top: calc(100% + var(--sb-preview-space, 0px));
+  top: 100%;
   bottom: auto;
   border-width: 0 0 1px;
   border-radius: 0 0 8px 8px;
@@ -2466,7 +2534,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   background: var(--sb-bg-secondary);
   border: 1px solid var(--sb-border);
   border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px var(--sb-shadow-strong);
   font-family: var(--sb-font);
 }
 #shoutbox#shoutbox.mamsb.mamsb-mobile.mamsb-fold .mamsb-more-menu.is-below:not([hidden]) { top: calc(100% + 4px); bottom: auto; }
@@ -2749,7 +2817,6 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // ---------------------------------------------------------------------------
   // Colours
   // ---------------------------------------------------------------------------
-  const DEFAULT_TEXT_RGB = [232, 232, 232];
   const MIN_CONTRAST = 4.5; // WCAG AA for normal text
 
   /** "rgb(1, 2, 3)" / "rgba(...)" → [1, 2, 3], or null. */
@@ -2767,6 +2834,11 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
   }
 
+  /** Dark enough that text on it should be light (about the midpoint of WCAG's luminance scale). */
+  function isDarkColour(rgb) {
+    return luminance(rgb) < 0.18;
+  }
+
   function contrastRatio(rgbA, rgbB) {
     const lighter = Math.max(luminance(rgbA), luminance(rgbB));
     const darker = Math.min(luminance(rgbA), luminance(rgbB));
@@ -2778,15 +2850,93 @@ html.mamsb-mobile-open body > .ui-autocomplete {
    * dark backgrounds, toward black on light ones, in small steps so it stays as
    * close to the original as possible. Returns null if it's already readable.
    */
-  function readableColour(rgb, background = BG_RGB) {
+  function readableColour(rgb, background = themeRgb().list) {
     if (contrastRatio(rgb, background) >= MIN_CONTRAST) return null;
-    const target = luminance(background) < 0.18 ? 255 : 0;
+    const target = isDarkColour(background) ? 255 : 0;
     for (let step = 1; step <= 20; step++) {
       const amount = step / 20;
       const mixed = rgb.map((channel) => Math.round(channel + (target - channel) * amount));
       if (contrastRatio(mixed, background) >= MIN_CONTRAST) return mixed;
     }
     return [target, target, target];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Theme: dark or light (Auto matches MaM's own theme)
+  // ---------------------------------------------------------------------------
+  let activeTheme = 'dark';
+  let siteTheme = null; // { theme, from }: MaM's theme, once looked up
+
+  /** "rgb(…)" / "rgba(…)" → [r, g, b]; null if it's fully see-through or not in that form. */
+  function solidRgb(colour) {
+    return /^rgba\((?:[^,]+,){3}\s*0(?:\.0*)?\)$/.test(colour) ? null : parseRgb(colour);
+  }
+
+  /** MaM's --main-background (its page colour) as [r, g, b], or null if it isn't set to a colour. */
+  function mamBackgroundVariable() {
+    // Read through a hidden probe. If the variable isn't set, the probe gets
+    // the stand-in after the comma; if it's set to something that isn't a
+    // colour, the probe inherits the wrapper's colour. Either way: null.
+    const NOT_SET = 'rgb(4, 5, 6)';
+    const NOT_A_COLOUR = 'rgb(1, 2, 3)';
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = `display: none; color: ${NOT_A_COLOUR}`;
+    const probe = document.createElement('span');
+    probe.style.color = `var(--main-background, ${NOT_SET})`;
+    wrapper.append(probe);
+    document.body.append(wrapper);
+    const value = getComputedStyle(probe).color;
+    wrapper.remove();
+    return value === NOT_SET || value === NOT_A_COLOUR ? null : solidRgb(value);
+  }
+
+  /**
+   * MaM's theme: 'dark' or 'light', or null if the page doesn't say. Checked
+   * in order: MaM's page-colour variable, the name of its theme stylesheet,
+   * then the page's background. Returns { theme, from }, "from" saying which
+   * (for the diagnostics report).
+   */
+  function detectSiteTheme() {
+    const variable = mamBackgroundVariable();
+    if (variable) {
+      return { theme: isDarkColour(variable) ? 'dark' : 'light', from: `--main-background rgb(${variable.join(', ')})` };
+    }
+
+    // The dark theme's files are named ICGstation_dark. Look at every
+    // stylesheet before deciding, in case the dark theme loads the plain one too.
+    const hrefs = [...document.querySelectorAll('link[rel~="stylesheet"]')].map((link) => link.getAttribute('href') || '');
+    if (hrefs.some((href) => /\/ICGstation_dark(\.css|\/)/i.test(href))) return { theme: 'dark', from: 'stylesheet ICGstation_dark' };
+    if (hrefs.some((href) => /\/ICGstation(\.css|\/)/i.test(href))) return { theme: 'light', from: 'stylesheet ICGstation' };
+
+    const pageColour = getComputedStyle(document.body).backgroundColor;
+    const page = solidRgb(pageColour);
+    if (page) return { theme: isDarkColour(page) ? 'dark' : 'light', from: `page background ${pageColour}` };
+    return { theme: null, from: 'not found' };
+  }
+
+  /** Dark or light, from the setting (Auto: MaM's theme, or dark if that can't be told). */
+  function applyTheme() {
+    if (settings.theme === 'auto') {
+      siteTheme ??= detectSiteTheme(); // MaM's theme only changes with a page reload
+      activeTheme = siteTheme.theme || 'dark';
+    } else {
+      activeTheme = settings.theme;
+    }
+    document.documentElement.classList.toggle('mamsb-light', activeTheme === 'light');
+  }
+
+  /** The current theme's colours for contrast checks (see THEME_RGB). */
+  function themeRgb() {
+    return THEME_RGB[activeTheme];
+  }
+
+  /**
+   * A member's colour as CSS, adjusted to read on `background` when "Fix
+   * hard-to-read colours" is on (for names outside the shouts themselves).
+   */
+  function readableNameColour(rgb, background = themeRgb().list) {
+    const shown = (settings.fixNickContrast && readableColour(rgb, background)) || rgb;
+    return `rgb(${shown.join(', ')})`;
   }
 
   /**
@@ -2808,8 +2958,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     }
 
     if (settings.fixNickContrast) {
-      const shownBackground = background ? originalBackground : BG_RGB;
-      const textRgb = parseRgb(color) || (background ? DEFAULT_TEXT_RGB : null);
+      const shownBackground = background ? originalBackground : themeRgb().list;
+      const textRgb = parseRgb(color) || (background ? themeRgb().text : null);
       const fixed = textRgb && readableColour(textRgb, shownBackground);
       if (fixed) color = `rgb(${fixed.join(', ')})`;
     }
@@ -3005,14 +3155,17 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     if (yourName) {
       // A name drawn as a coloured tag (e.g. staff) has dark or light text on a
       // coloured background; in the message box use the tag's colour instead.
-      const originalTag = 'mamsbBg' in yourName.dataset ? yourName.dataset.mamsbBg : yourName.style.backgroundColor;
-      const tagRgb = parseRgb(originalTag);
-      const tagAsText = tagRgb && settings.fixNickContrast ? readableColour(tagRgb) || tagRgb : tagRgb;
-      const yourRgb = tagAsText || parseRgb(yourName.style.color);
+      // MaM's own colour is remembered, and made readable when shown, so it
+      // suits whichever theme is in use.
+      const data = yourName.dataset;
+      const yourRgb =
+        parseRgb('mamsbBg' in data ? data.mamsbBg : yourName.style.backgroundColor) ||
+        parseRgb('mamsbColor' in data ? data.mamsbColor : yourName.style.color);
       if (yourRgb) rememberColour(uid, `rgb(${yourRgb.join(', ')})`);
     }
     // Blue until one of your shouts has ever been seen.
-    const color = getRememberedColour(uid) || 'var(--sb-accent-hover)';
+    const remembered = parseRgb(getRememberedColour(uid));
+    const color = remembered ? readableNameColour(remembered) : 'var(--sb-accent-hover)';
     if (label.style.color !== color) label.style.color = color;
   }
 
@@ -3819,6 +3972,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       `window ${window.innerWidth}x${window.innerHeight}, visible ${Math.round(window.visualViewport?.width ?? 0)}x${Math.round(window.visualViewport?.height ?? 0)}, zoom ${window.visualViewport?.scale ?? '?'}, pixel ratio ${window.devicePixelRatio}`,
       `page width ${document.documentElement.clientWidth}, mobile view ${mobileViewActive}, viewport tag: ${document.querySelector('meta[name="viewport"]')?.content ?? 'none'}`,
       `shoutbox classes: ${root.className}`,
+      `theme: ${activeTheme} (setting ${settings.theme}; MaM's: ${siteTheme ? `${siteTheme.theme ?? 'unknown'}, from ${siteTheme.from}` : 'not checked'})`,
       '',
       '# Stylesheets',
     ];
@@ -4109,6 +4263,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 
   /** Settings that only need classes / CSS variables on #shoutbox. Cheap. */
   function applyLayout(root) {
+    applyTheme();
     root.classList.toggle('mamsb-oldest-first', !newestFirst());
     root.classList.toggle('mamsb-hide-flags', !settings.showFlags);
     root.classList.toggle('mamsb-hide-icons', !settings.showUserIcons);
@@ -4149,6 +4304,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // Settings that need every shout revisited, and what to redo for each.
   // Anything not listed here only needs applyLayout().
   const SETTING_EFFECTS = {
+    theme: ['colours'], // name colours are made readable on the theme's background
     shortTimestamps: ['times'],
     friendlyDates: ['dates'],
     fixNickContrast: ['colours'],
@@ -4161,6 +4317,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   const ALL_EFFECTS = ['times', 'dates', 'colours', 'mentions', 'nickFit'];
 
   function applySettings(root, effects = ALL_EFFECTS) {
+    if (effects.includes('colours')) composer.redrawPreview(); // its names are coloured too
     applyLayout(root);
     if (effects.includes('mentions')) buildMentionPattern();
     if (effects.includes('times') || effects.includes('colours') || effects.includes('mentions')) {
@@ -4204,6 +4361,13 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         <div class="mamsb-settings-cols">
           <section>
             <h4 class="mamsb-settings-heading">Shouts</h4>
+            <label title="Auto matches your MaM theme (dark or light, set in your MaM preferences). Dark or Light keeps the shoutbox that way whatever MaM uses.">Theme
+              <select data-key="theme">
+                <option value="auto">Auto (match MaM)</option>
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+              </select>
+            </label>
             <label data-not-touch title="Fit to window: as tall as your browser window allows. MaM default: MaM's original 250px. Custom: a height you choose.">Shoutbox height
               <select data-key="listHeight">
                 <option value="mam">MaM default</option>
@@ -4216,7 +4380,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
               <input type="number" min="${CUSTOM_HEIGHT_MIN}" max="${CUSTOM_HEIGHT_MAX}" step="${CUSTOM_HEIGHT_STEP}"
                 data-key="customHeight" inputmode="numeric"><span>px</span>
             </label>
-            <label class="mamsb-settings-range mamsb-settings-wrap" title="Gives every other shout a slightly lighter background, so rows are easier to follow. Always darker than the shout under the mouse.">Shade every other shout
+            <label class="mamsb-settings-range mamsb-settings-wrap" title="Shades every other shout slightly, so rows are easier to follow. Always fainter than the shading on the shout under the mouse.">Shade every other shout
               <input type="range" min="0" max="${ZEBRA_MAX}" step="${ZEBRA_MIN}" data-shading data-unit="%" data-off="Off"
                 aria-label="Shade every other shout"><output></output>
             </label>
@@ -4253,7 +4417,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
             <div class="mamsb-settings-chips" role="group" aria-label="Buttons in the message box">
               <span>Buttons</span>
               <button type="button" data-toggle="formatButton" aria-pressed="false" aria-label="Formatting button (Aa)"
-                title="Aa: bold, italic, colours, sizes, fonts, links and images (MaM's BBCode tags)">Aa</button>
+                title="Aa: bold, italic, colours, sizes, links and images (MaM's BBCode tags)">Aa</button>
               <button type="button" data-toggle="smiliesButton" aria-pressed="false" aria-label="Smilies button"
                 title="SMILIES: a searchable grid of MaM's smilies. It replaces the Smilies tab; turn it off to get the tab back.">Smilies</button>
               <button type="button" data-toggle="emojiPicker" aria-pressed="false" aria-label="Emoji button"
@@ -5703,8 +5867,14 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // MaM's shoutbox tags, as listed in its forum guide "Shoutbox BBCode: A
   // Small Guide". The formatting panel adds and removes them; the preview
   // draws them.
+  //
+  // [font=…] is in the guide too, but the shoutbox shows it as plain text
+  // (tested November 2026). While this is false the Aa panel has no Font row
+  // and the preview shows [font] as text, as MaM does. All the font code is
+  // kept: set it to true if MaM starts drawing the tag.
+  const FONT_TAG_WORKS = false;
   const STYLE_TAGS = ['b', 'i', 'u', 's', 'sup', 'sub', 'rainbow']; // [b]…[/b]
-  const VALUE_TAGS = ['color', 'size', 'font']; // [color=…]…[/color]
+  const VALUE_TAGS = ['color', 'size', ...(FONT_TAG_WORKS ? ['font'] : [])]; // [color=…]…[/color]
   const IMAGE_TAGS = ['img', 'imgurl'];
   // Formatting you add yourself. Mentions ([ulink]) and quotes ([quote=…])
   // come from MaM's @ and quote buttons, so on their own they don't call for
@@ -6053,7 +6223,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
             ).join('')}
           </span>
         </div>
-        <div class="mamsb-format-row">
+        <div class="mamsb-format-row"${FONT_TAG_WORKS ? '' : ' hidden'}>
           <span class="mamsb-format-label">Font</span>
           <select class="mamsb-format-font" aria-label="Font">
             <option value="">Default</option>
@@ -6144,7 +6314,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       this.button.classList.add('is-open');
       this.hideField();
       this.refresh();
-      composer.update(); // also places the panel, above the preview
+      composer.update(); // hides the preview, and places the panel
     },
 
     close({ backToInput = false } = {}) {
@@ -6158,9 +6328,9 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     },
 
     /**
-     * Above the message box, right-aligned like the pickers, above the preview
-     * if that's showing (or below both, if MaM's "Text and Smilies Entry: top"
-     * puts the box above the list). No taller than the room there.
+     * Above the message box, right-aligned like the pickers (or below it, if
+     * MaM's "Text and Smilies Entry: top" puts the box above the list). No
+     * taller than the room there. The preview is hidden while it's open.
      */
     place() {
       if (!this.panel || this.panel.hidden) return;
@@ -6169,7 +6339,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const rootBox = this.root.getBoundingClientRect();
       const below = messageBoxAboveList(this.root);
       this.panel.classList.toggle('is-below', below);
-      const room = (below ? rootBox.bottom - formBox.bottom : formBox.top - rootBox.top) - composer.previewSpace - 8;
+      const room = (below ? rootBox.bottom - formBox.bottom : formBox.top - rootBox.top) - 8;
       this.panel.style.setProperty('--sb-format-max-h', `${Math.round(Math.max(PICKER_MIN_HEIGHT, room))}px`);
     },
 
@@ -6483,6 +6653,11 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     return form.getBoundingClientRect().top < list.getBoundingClientRect().top;
   }
 
+  /** "/me waves" → "waves"; null if the message isn't a /me action. */
+  function actionText(message) {
+    return /^\/me\s+([\s\S]*)$/.exec(message)?.[1] ?? null;
+  }
+
   /** The message as MaM will show it, as a fragment of plain DOM nodes. */
   function renderBBCode(text, smilies) {
     const fragment = document.createDocumentFragment();
@@ -6556,7 +6731,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         return span;
       }
       case 'ulink': {
-        // A mention: "uid;colour"
+        // A mention: "uid;colour". updatePreview() then makes the colour
+        // readable, as in the shouts.
         const span = document.createElement('span');
         span.className = 'mamsb-preview-name';
         const colour = cleanHex(value.split(';')[1] || '');
@@ -6763,20 +6939,24 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       }
     },
 
-    /** Shown for formatting or text too long for the box; steps aside while the emoji or smilies picker is open. */
+    /** Shown for formatting or text too long for the box; steps aside while the Aa panel or a picker is open. */
     updatePreview(value) {
-      const { form, preview } = this;
-      const pickerOpen = [emojiPicker, smiliePicker].some((picker) => picker.panel && !picker.panel.hidden);
+      const { preview } = this;
+      const panelOpen = [formatPanel, emojiPicker, smiliePicker].some((popup) => popup.panel && !popup.panel.hidden);
       const show =
         settings.formatPreview &&
         Boolean(value) &&
         !this.previewClosed &&
-        !pickerOpen &&
+        !panelOpen &&
         (hasFormatting(value) || this.overflows());
       if (show) {
         const smilies = this.smilies(value);
         if (value !== this.shownValue || smilies.size !== this.shownSmilies) {
-          this.previewText.replaceChildren(renderBBCode(value, smilies));
+          // "/me waves" is shown as MaM shows it: "YourName waves", in the /me colour.
+          const action = actionText(value);
+          this.previewText.replaceChildren(renderBBCode(action ?? value, smilies));
+          if (action !== null) this.previewText.prepend(this.previewSender(), ' ');
+          this.previewText.classList.toggle('is-action', action !== null);
           applyColours(this.previewText); // the same colour fixes as the shouts
           this.previewText.scrollTop = this.previewText.scrollHeight; // the end, where you're typing
           this.shownValue = value;
@@ -6790,10 +6970,49 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const space = show ? preview.offsetHeight + PREVIEW_GAP : 0;
       if (space !== this.previewSpace) {
         this.previewSpace = space;
-        // The panels above the box move clear of it (CSS), and so does the Latest button.
-        form.style.setProperty('--sb-preview-space', `${space}px`);
+        // The list and the Latest button make room for it.
+        this.makeRoomForPreview(space);
         latestPill.schedule();
       }
+    },
+
+    /**
+     * Shorten the list's visible area by `space` px on the side the preview
+     * covers (see the .mamsb-preview-room CSS), keeping your place: at the
+     * newest shouts you stay there; otherwise the shouts you're reading stay
+     * where they are on screen.
+     */
+    makeRoomForPreview(space) {
+      const list = this.root.querySelector('#sbf');
+      if (!list) return;
+      const atTop = this.preview.classList.contains('is-below'); // box above the list: the preview covers its top
+      keepingNewestInView(list, () => {
+        // A change at the top edge can push the shouts down. Some browsers
+        // scroll to make up for it themselves, others don't: measure, and
+        // scroll by whatever is left so they stay where they were on screen.
+        const shouts = listContent(list);
+        const before = shouts.getBoundingClientRect().top;
+        list.classList.toggle('mamsb-preview-room', space > 0);
+        list.classList.toggle('is-top', atTop);
+        list.style.setProperty('--sb-preview-room', `${space}px`);
+        list.scrollTop += shouts.getBoundingClientRect().top - before;
+      });
+    },
+
+    /** Draw the preview afresh at the next update, even if the text hasn't changed. */
+    redrawPreview() {
+      this.shownValue = null;
+    },
+
+    /** Your name in your class colour (if known), for the start of a /me preview. */
+    previewSender() {
+      const { name, id } = currentUser();
+      const sender = document.createElement('span');
+      sender.className = 'mamsb-preview-sender';
+      sender.textContent = name || 'You';
+      // Blue until one of your shouts has been seen, as in the message box
+      sender.style.color = getRememberedColour(id) || 'var(--sb-accent-hover)';
+      return sender;
     },
 
     /** Is the text wider than the box can show? */
@@ -6843,7 +7062,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       this.preview.classList.toggle('is-below', messageBoxAboveList(this.root));
     },
 
-    /** How much of the list the preview covers, at its top and bottom (px). */
+    /** How much of the list's height the preview takes, at its top and bottom (px). */
     coveredList() {
       const space = this.previewSpace;
       return this.preview?.classList.contains('is-below') ? { top: space, bottom: 0 } : { top: 0, bottom: space };
@@ -7225,7 +7444,6 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     GAP: 4, // px between the list and the box
     MAX_HEIGHT: 400, // px, on desktop
     MIN_HEIGHT: 120, // px; below this, use whichever side has more room
-    LIST_BG_RGB: [38, 38, 44], // --sb-bg-secondary, for name-colour contrast
     root: null,
     lists: new Set(), // every autocomplete <ul> seen so far
     shown: null, // the one currently open, if it's ours
@@ -7321,8 +7539,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
         // A name shown on a coloured background uses that colour for its text here.
         const rgb = parseRgb(span.dataset.mamsbColor) || parseRgb(span.dataset.mamsbBg);
         if (!rgb) continue;
-        const readable = readableColour(rgb, this.LIST_BG_RGB) || rgb;
-        colours.set(name, `rgb(${readable.join(', ')})`);
+        colours.set(name, readableNameColour(rgb, themeRgb().panel));
       }
       return colours;
     },
