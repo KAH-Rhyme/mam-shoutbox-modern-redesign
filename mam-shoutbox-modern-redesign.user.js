@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaM Shoutbox Modern Redesign
 // @namespace    https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
-// @version      1.9.0
+// @version      1.9.1
 // @description  Restyles the MyAnonamouse shoutbox as a clean, modern chat view, dark or light.
 // @author       KAH-Rhyme
 // @license      MIT
@@ -2664,8 +2664,26 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     return node?.nodeType === Node.ELEMENT_NODE && node.matches(selector);
   }
 
+  /**
+   * A link to a member's profile: /u/123, or /u/name (MaM's shouts link the
+   * sender by username since December 2026; quotes still use the number).
+   * Not MaM's bare "/u/" (your own profile, in the header menu).
+   */
   function isProfileLink(node) {
-    return isElementMatching(node, 'a') && /^\/u\/\d+/.test(node.getAttribute('href') || '');
+    return isElementMatching(node, 'a') && /^\/u\/[^/?#]+/.test(node.getAttribute('href') || '');
+  }
+
+  /**
+   * Who sent a shout: { uid, name }. From MaM's @ and quote buttons, which
+   * carry both; the name link only has one of them (see isProfileLink).
+   */
+  function shoutSender(shout, nameLink) {
+    const button = shout.querySelector(':scope > .sbAt, :scope > .sbNewQuote');
+    const linkId = /^\/u\/(\d+)$/.exec(nameLink.getAttribute('href') || '')?.[1];
+    return {
+      uid: button?.dataset.uid || linkId || '',
+      name: button?.dataset.username || nameLink.textContent.trim(),
+    };
   }
 
   /**
@@ -3097,38 +3115,67 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     const menu = document.getElementById('userMenu');
     const nameNode = menu && [...menu.childNodes].find((node) => isTextNode(node) && node.data.trim());
     const name = nameNode?.data.trim() || '';
+    // The header's profile link used to end in your user ID; it's now a bare
+    // "/u/", so the ID is often unknown.
     const profileHref = document.querySelector('a.myInfo[href^="/u/"]')?.getAttribute('href') || '';
-    const id = profileHref.match(/\d+/)?.[0] || '';
+    const id = /^\/u\/(\d+)/.exec(profileHref)?.[1] || '';
     return { name, id };
+  }
+
+  let ownIdentityCache = null;
+
+  /**
+   * currentUser(), looked up until the header gives a name and then kept: it
+   * doesn't change, and this is asked for every shout. For telling who you
+   * are; what's shown as your name reads currentUser() itself.
+   */
+  function ownIdentity() {
+    if (!ownIdentityCache?.name) ownIdentityCache = currentUser();
+    return ownIdentityCache;
+  }
+
+  /** Is this sender you? By user ID if MaM's header gives yours, else by name. Null if neither is known. */
+  function isYou(sender) {
+    const you = ownIdentity();
+    if (you.id && sender.uid) return sender.uid === you.id;
+    if (you.name && sender.name) return sender.name.toLowerCase() === you.name.toLowerCase();
+    return null;
+  }
+
+  /** You, as the key your remembered colour is stored under: your user ID, or your name if that's unknown. */
+  function ownKey() {
+    const { name, id } = ownIdentity();
+    return id || (name ? `name:${name.toLowerCase()}` : '');
   }
 
   function buildInputNick(root) {
     const input = root.querySelector('#shbox_text');
-    const { name, id } = currentUser();
+    const { name } = currentUser();
     if (!input || !name || root.querySelector('.mamsb-input-nick')) return;
     const label = document.createElement('label');
     label.className = 'mamsb-input-nick';
     label.htmlFor = 'shbox_text';
     label.textContent = name;
     label.title = name;
-    if (id) label.dataset.uid = id;
+    label.dataset.you = ownKey();
     input.before(label);
     colourInputNick(root);
   }
 
   // Your class colour isn't anywhere on the page except on your own shouts, so
-  // once one of them has been seen it's remembered (per user ID). Otherwise the
+  // once one of them has been seen it's remembered (see ownKey). Otherwise the
   // name would be blue on visits where none of your shouts happen to be loaded,
   // and switch to your colour as soon as one appears.
   const OWN_COLOUR_KEY = 'mamsb-own-colour';
   let rememberedColour; // undefined until first read from storage
 
-  function getRememberedColour(uid) {
+  function getRememberedColour(you) {
     if (rememberedColour === undefined) {
       rememberedColour = null;
       try {
         const saved = JSON.parse(localStorage.getItem(OWN_COLOUR_KEY) || 'null');
-        if (saved?.uid === uid) rememberedColour = saved.color;
+        // "uid" in versions before 1.9.1, when it was always your user ID
+        if ((saved?.you ?? saved?.uid) === you) rememberedColour = saved.color;
       } catch {
         // unreadable storage: behave as if nothing was saved
       }
@@ -3136,11 +3183,11 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     return rememberedColour;
   }
 
-  function rememberColour(uid, color) {
+  function rememberColour(you, color) {
     if (color === rememberedColour) return;
     rememberedColour = color;
     try {
-      localStorage.setItem(OWN_COLOUR_KEY, JSON.stringify({ uid, color }));
+      localStorage.setItem(OWN_COLOUR_KEY, JSON.stringify({ you, color }));
     } catch {
       // storage blocked: it's only remembered for this page
     }
@@ -3149,9 +3196,9 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   /** Your class colour: from one of your shouts if one is loaded, else the remembered one. */
   function colourInputNick(root) {
     const label = root.querySelector('.mamsb-input-nick');
-    const uid = label?.dataset.uid;
-    if (!uid) return;
-    const yourName = root.querySelector(`.sbf a[href="/u/${uid}"] > span[data-uc]`);
+    const you = label?.dataset.you;
+    if (!you) return;
+    const yourName = root.querySelector('#sbf .mamsb-msg.mamsb-own .mamsb-nick > span[data-uc]');
     if (yourName) {
       // A name drawn as a coloured tag (e.g. staff) has dark or light text on a
       // coloured background; in the message box use the tag's colour instead.
@@ -3161,10 +3208,10 @@ html.mamsb-mobile-open body > .ui-autocomplete {
       const yourRgb =
         parseRgb('mamsbBg' in data ? data.mamsbBg : yourName.style.backgroundColor) ||
         parseRgb('mamsbColor' in data ? data.mamsbColor : yourName.style.color);
-      if (yourRgb) rememberColour(uid, `rgb(${yourRgb.join(', ')})`);
+      if (yourRgb) rememberColour(you, `rgb(${yourRgb.join(', ')})`);
     }
     // Blue until one of your shouts has ever been seen.
-    const remembered = parseRgb(getRememberedColour(uid));
+    const remembered = parseRgb(getRememberedColour(you));
     const color = remembered ? readableNameColour(remembered) : 'var(--sb-accent-hover)';
     if (label.style.color !== color) label.style.color = color;
   }
@@ -3296,7 +3343,6 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   // Shouts whose edit MaM refused (the time limit had passed), by ID, until
   // the page is reloaded. MaM's data-ee doesn't change once a shout is drawn.
   const refusedEdits = new Set();
-  let ownUserId = '';
   let staffSeen = false; // set once a shout lets you delete it
 
   /** 0 = no editing, 1 = you can edit, 2 = edit and delete (staff). */
@@ -3306,18 +3352,19 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 
   /** ✉ and ✎, shown in place of the ⋮ when MaM's menu is off (see the CSS). */
   function addShoutButtons(shout, nameLink, dotsButton) {
-    const uid = nameLink.getAttribute('href').match(/\d+/)[0];
-    if (!ownUserId) ownUserId = currentUser().id;
+    const sender = shoutSender(shout, nameLink);
     const level = editLevel(dotsButton);
     if (level === 2) staffSeen = true;
-    // Your own shout: by your user ID, or (if the page header wasn't found)
-    // because MaM lets you edit it and you're not staff.
-    shout.classList.toggle('mamsb-own', ownUserId ? uid === ownUserId : level === 1);
+    // Your own shout: see isYou; or, if the page header wasn't found, because
+    // MaM lets you edit it and you're not staff.
+    shout.classList.toggle('mamsb-own', isYou(sender) ?? level === 1);
     shout.classList.toggle('mamsb-can-edit', level > 0 && !refusedEdits.has(shout.id));
 
     const pm = document.createElement('a');
     pm.className = 'mamsb-pm';
-    pm.href = `/sendmessage.php?receiver=${uid}`;
+    // MaM's PM page needs the member's number. Without one (no @ / quote
+    // buttons on the shout), their profile, which has a "Send message" link.
+    pm.href = sender.uid ? `/sendmessage.php?receiver=${sender.uid}` : nameLink.getAttribute('href');
     pm.target = '_blank';
     pm.rel = 'noopener';
     pm.title = 'Send a PM';
@@ -7006,12 +7053,12 @@ html.mamsb-mobile-open body > .ui-autocomplete {
 
     /** Your name in your class colour (if known), for the start of a /me preview. */
     previewSender() {
-      const { name, id } = currentUser();
+      const { name } = currentUser();
       const sender = document.createElement('span');
       sender.className = 'mamsb-preview-sender';
       sender.textContent = name || 'You';
       // Blue until one of your shouts has been seen, as in the message box
-      sender.style.color = getRememberedColour(id) || 'var(--sb-accent-hover)';
+      sender.style.color = getRememberedColour(ownKey()) || 'var(--sb-accent-hover)';
       return sender;
     },
 
