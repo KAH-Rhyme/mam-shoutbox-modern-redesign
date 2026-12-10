@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaM Shoutbox Modern Redesign
 // @namespace    https://github.com/KAH-Rhyme/mam-shoutbox-modern-redesign
-// @version      1.9.1
+// @version      1.9.2
 // @description  Restyles the MyAnonamouse shoutbox as a clean, modern chat view, dark or light.
 // @author       KAH-Rhyme
 // @license      MIT
@@ -740,7 +740,7 @@ html.mamsb-light .ui-autocomplete.mamsb-ac {
 }
 /* Names everywhere (shout, @mention, reply line): MaM makes some bold italic */
 #shoutbox.mamsb .mamsb-nick > span,
-#shoutbox.mamsb .mamsb-body a[href^="/u/"] > span,
+#shoutbox.mamsb .mamsb-body a:is([href^="/u/"], [href^="/user/"]) > span,
 #shoutbox.mamsb .mamsb-reply > a > span {
   font-weight: 500 !important;
   font-style: normal !important;
@@ -781,7 +781,7 @@ html.mamsb-light .ui-autocomplete.mamsb-ac {
   height: 1px;
 }
 #shoutbox.mamsb .mamsb-body a { text-decoration: none !important; }
-#shoutbox.mamsb .mamsb-body a:not([href^="/u/"]) { color: var(--sb-accent) !important; }
+#shoutbox.mamsb .mamsb-body a:not([href^="/u/"], [href^="/user/"]) { color: var(--sb-accent) !important; }
 #shoutbox.mamsb .mamsb-body a:hover { text-decoration: underline !important; }
 #shoutbox.mamsb .mamsb-body img { vertical-align: middle; }
 #shoutbox.mamsb .mamsb-hide,
@@ -2665,12 +2665,15 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   }
 
   /**
-   * A link to a member's profile: /u/123, or /u/name (MaM's shouts link the
-   * sender by username since December 2026; quotes still use the number).
-   * Not MaM's bare "/u/" (your own profile, in the header menu).
+   * A link to a member's profile: /u/123 or /u/name, and since mid-December
+   * 2026 /user/123 or /user/name (MaM links the sender by username; quotes
+   * and @mentions by number). Not MaM's bare "/u/" (your own profile, in the
+   * header menu).
    */
+  const PROFILE_HREF = /^\/u(?:ser)?\/[^/?#]+/;
+
   function isProfileLink(node) {
-    return isElementMatching(node, 'a') && /^\/u\/[^/?#]+/.test(node.getAttribute('href') || '');
+    return isElementMatching(node, 'a') && PROFILE_HREF.test(node.getAttribute('href') || '');
   }
 
   /**
@@ -2679,7 +2682,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
    */
   function shoutSender(shout, nameLink) {
     const button = shout.querySelector(':scope > .sbAt, :scope > .sbNewQuote');
-    const linkId = /^\/u\/(\d+)$/.exec(nameLink.getAttribute('href') || '')?.[1];
+    const linkId = /^\/u(?:ser)?\/(\d+)$/.exec(nameLink.getAttribute('href') || '')?.[1];
     return {
       uid: button?.dataset.uid || linkId || '',
       name: button?.dataset.username || nameLink.textContent.trim(),
@@ -3117,8 +3120,8 @@ html.mamsb-mobile-open body > .ui-autocomplete {
     const name = nameNode?.data.trim() || '';
     // The header's profile link used to end in your user ID; it's now a bare
     // "/u/", so the ID is often unknown.
-    const profileHref = document.querySelector('a.myInfo[href^="/u/"]')?.getAttribute('href') || '';
-    const id = /^\/u\/(\d+)/.exec(profileHref)?.[1] || '';
+    const profileHref = document.querySelector('a.myInfo')?.getAttribute('href') || '';
+    const id = /^\/u(?:ser)?\/(\d+)/.exec(profileHref)?.[1] || '';
     return { name, id };
   }
 
@@ -3934,7 +3937,7 @@ html.mamsb-mobile-open body > .ui-autocomplete {
   const DIAGNOSTIC_ELEMENTS = {
     'name icon': '#sbf .mamsb-msg > .mamsb-nick img:not(.sb_country)',
     'name link': '#sbf .mamsb-msg > .mamsb-nick',
-    'mention link': '#sbf .mamsb-body a[href^="/u/"]',
+    'mention link': '#sbf .mamsb-body a:is([href^="/u/"], [href^="/user/"])',
     'Load Older': '#sbf .loadMore',
     shout: '#sbf .mamsb-msg',
     'tab bar': '#shoutbox > :is(#sbMenuTabs, .ui-tabs-nav)',
